@@ -1,8 +1,8 @@
 # Rendering Nook on macOS
 
-**Stage 1 proposal** — test [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials, lighting and projection. MetalKit controls frame pacing and gives us an explicit pause. Metal can process the resulting frame. This approach keeps the scene in RealityKit.
+**Stage 1** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials, lighting and projection. MetalKit controls frame pacing and gives us an explicit pause. Metal can process the resulting frame. This approach keeps the scene in RealityKit.
 
-Stage 0 checks covered Apple’s documentation and the declarations in `RealityKit.swiftinterface`, `RealityFoundation.swiftinterface` and `MTKView.h` from the macOS 26.5 SDK. On the Mac running macOS 26.7.3, the active developer directory pointed to Command Line Tools. `xcrun` could locate neither `metal` nor `xctrace`. Check the selected Xcode, Metal compiler and Instruments before building. Image quality, USDZ import and performance still need device tests.
+Stage 0 checks covered Apple’s documentation and the declarations in `RealityKit.swiftinterface`, `RealityFoundation.swiftinterface` and `MTKView.h` from the macOS 26.5 SDK. On the Mac running macOS 26.7.3, the active developer directory pointed to Command Line Tools. `xcrun` could locate neither `metal` nor `xctrace`. Full Xcode and Metal tools were installed for [Stage 1](STAGE-1.md). The procedural study exercises the renderer. USDZ import and full-room performance still need device tests.
 
 ## Matching the approved style
 
