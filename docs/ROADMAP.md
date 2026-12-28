@@ -1,8 +1,8 @@
 # Nook roadmap
 
-**Current stage — 0.** The morning reference is approved. The architecture and feasibility proposal await review. No application code or production models exist yet.
+**Current stage — 1.** The native prototype runs on macOS. See [verification results](STAGE-1.md). The editable shell is next.
 
-Each stage has a specific check before the next stage begins. Use a focused branch and PR, run the relevant checks, then verify the merge. A documentation merge records the proposal. Implementation starts after agreement on the architecture and technical limits.
+Use a focused branch and PR for each stage. Run the relevant checks, merge on GitHub with a merge commit and verify that the branch tip is part of main.
 
 ## 0. Concept and feasibility
 
@@ -10,13 +10,15 @@ Each stage has a specific check before the next stage begins. Use a focused bran
 - [x] Check public APIs and document risks for rendering, input, weather and macOS integrations.
 - [x] Agree on the morning style and derive sunset, rainy night and the menu bar mockup.
 - [x] Specify editable furniture, wall openings, persistence and visual acceptance checks.
-- [ ] Review the remaining concepts, deployment target, rendering experiment and editor design.
+- [x] Review the remaining concepts, deployment target, rendering experiment and editor design.
 
 ## 1. Native shell and render lifecycle
 
-Select full Xcode and verify the Metal compiler and Instruments. Create an Xcode project and test target. Implement the status item, panel, pinning and dismissal. Display real geometry through the orthographic camera.
-
-**Check** — test open, close, pin, outside click, display changes, sleep and repeated reopen. Record a screenshot and a trace showing that frame submissions stop when hidden. Confirm the camera and picking approach on overlapping geometry.
+- [x] Build and run the Xcode project with its shared scheme and test target.
+- [x] Add the status item, borderless panel, pinning, dismissal and display controls.
+- [x] Render a 3D workstation through an orthographic camera. Check orbit, reset and picking.
+- [x] Capture the real panel and verify hidden rendering in Instruments. Test simulated sleep and wake, panel placement on synthetic display bounds and repeated reopen.
+- [ ] Repeat on two physical displays, across full-screen Spaces and after hardware sleep.
 
 ## 2. Editable shell
 

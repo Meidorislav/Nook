@@ -1,6 +1,6 @@
-# Nook architecture proposal
+# Nook architecture
 
-Start with one native Swift app target and a test target. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Stage 1 uses a native Swift app target and a test target. The room document and editor below describe the next stages. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -52,6 +52,6 @@ A borderless NSPanel hosts the SwiftUI overlay and an MTKView. The first renderi
 
 Use a pure simulation clock with real, fixed and accelerated modes. Resolve sunrise and sunset for the selected location's date. Derive lighting from continuous curves, then weather modifiers. An explicit lamp switch wins over automatic lighting. The camera, layout validator, weather mapping and pet state machine must be testable without a GPU. [Platform notes](PLATFORM.md) describe privacy and fallback behavior.
 
-## Decisions for the first prototype
+## Prototype findings
 
-Test macOS 15+ on Apple silicon, the panel lifecycle, orthographic rendering and a representative movable object. Prove a working window cutout before producing a full asset library. Keep the option of a dedicated Metal renderer open for discussion if real captures or profiling show a material shortfall. No engine change or visible quality reduction is implicit in this proposal.
+The [native prototype](STAGE-1.md) validates panel lifecycle, orthographic rendering and picking on Apple silicon. The next step is a movable object in an editable shell. Prove a working window cutout before producing a full asset library. Keep the option of a dedicated Metal renderer open for discussion if real captures or profiling show a material shortfall. No engine change or visible quality reduction is implicit in this proposal.

@@ -1,8 +1,40 @@
 # Nook
 
-A little 3D programmer’s apartment for the macOS menu bar. Move the desk, change the windows and watch the light move across the room.
+A small 3D programmer’s apartment for the macOS menu bar, built with AppKit, SwiftUI, RealityKit and MetalKit.
 
-**Stage 0 · Design proposal.** The images below are concept art and a desktop mockup. There is no runnable app yet.
+**Stage 1 · Native prototype.** The working scene is a low-poly workstation. The full room, windows and editor are planned for later stages.
+
+<img src="docs/screenshots/stage-1.png" width="480" alt="Nook running on macOS with a modern desktop PC, blue chair and potted plant">
+
+## Run on macOS
+
+Use Apple silicon, macOS 15 or later and full Xcode. Open `Nook.xcodeproj`, select **Nook** and run on **My Mac**. Alternatively, from the repository root run the following in a shell.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Release \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode build
+open .build/xcode/Build/Products/Release/Nook.app --args --show
+```
+
+- Click the house in the menu bar to show or hide Nook. Right-click for Pin Window and Quit. An unpinned panel closes when you click outside it.
+- Drag to orbit and pinch to zoom. Double-click empty space or use the reset button to restore the camera. Click an object to see its name in the footer.
+- Use the gear for 400, 480 or 560 pt panels and 30 or 60 fps. Display choices last until quit.
+
+## Tests
+
+Use the same developer directory as above. The Xcode test host briefly opens the panel on a logged-in Mac with Metal.
+
+```sh
+xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Debug \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode test
+```
+
+For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 1 results](docs/STAGE-1.md) for profiling and known limitations.
+
+## Concept art
+
+These images illustrate the intended complete room and menu bar interface.
 
 | [Sunny morning](Assets/References/morning.png) | [Golden sunset](Assets/References/sunset.png) | [Rainy night](Assets/References/rainy-night.png) |
 | --- | --- | --- |
@@ -18,18 +50,5 @@ A little 3D programmer’s apartment for the macOS menu bar. Move the desk, chan
 - [Blender and USDZ quality checks](docs/ASSETS.md)
 - [macOS integrations and weather](docs/PLATFORM.md)
 - [ImageGen prompts](Assets/References/PROMPTS.md)
-
-The proposed baseline is Apple silicon and macOS 15 or later. Stage 1 needs full Xcode, the Metal compiler and Instruments. Check [Apple’s compatibility table](https://developer.apple.com/xcode/system-requirements) before selecting Xcode.
-
-## Stage 0 environment
-
-| Component | Observed on the development Mac |
-| --- | --- |
-| System | macOS 26.7.3 (25G342), arm64, Apple A18 Pro, Metal 4 |
-| Swift | Apple Swift 6.3.3, Command Line Tools 26.6, macOS SDK 26.5 |
-| Xcode | No full installation found. The selected tools lack xcodebuild support, metal and xctrace. |
-| Asset tools | Blender 5.3.0 via Steam, Apple USD Tools 0.25.2 |
-
-[Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) were sufficient for SDK inspection. No application build, RealityKit visual test or Instruments measurement has run.
 
 [MIT license](LICENSE)
