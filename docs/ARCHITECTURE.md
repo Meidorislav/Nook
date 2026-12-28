@@ -1,0 +1,57 @@
+# Nook architecture proposal
+
+Start with one native Swift app target and a test target. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+
+## Responsibility and lifetime
+
+| Owner | Owns | Lifetime |
+| --- | --- | --- |
+| AppKit app delegate | Status item, panel controller, settings window and login registration | Process |
+| SwiftUI views | Controls, accessibility, catalog, placement preview and settings | Window |
+| Room document | Committed layout, independent object state and undoable edits | Selected room |
+| Scene controller | Map of instance IDs to RealityKit entities, lighting, cameras and hit volumes | Loaded room |
+| Frame driver | MetalKit drawable sizing, clock, render submissions and optional effects | Visible panel |
+| Environment services | Weather cache, location, permission state and opt-in system observations | On demand |
+
+Use the main actor for AppKit, scene mutation and presentation. Use cancellable Swift concurrency tasks for I/O and an actor for cache writes. Decode data away from the render loop. Ignore results for a previous room, city or presentation generation. Load USDZ asynchronously and share mesh and material resources. Keep per-instance switches independent.
+
+## Editing is part of the room model
+
+The catalog describes a reusable asset by stable key, version, resource, dimensions in meters, permitted support types, footprint, attachment points, interaction targets, and optional light or pet anchors. Instances have distinct persistent IDs. The same chair can appear twice. An asset update must preserve its anchors or supply a migration.
+
+A document stores a schema version, theme, shell dimensions, instances, per-instance variants and local placements. Store versioned Codable files in Application Support using atomic replacement, with a last good copy. Use UserDefaults for small preferences such as pinning, size, language and the selected layout ID. Keep the factory layout immutable. Preserve unknown asset records on load and surface a missing-item warning. Never overwrite an unreadable or newer document with defaults.
+
+| Placement | Coordinates | Examples |
+| --- | --- | --- |
+| Floor | X/Z position and yaw, relative to the center of the finished floor | Bed, chair, desk, plant, rug |
+| Wall | Wall ID, offset along the wall, height above floor, width and height from the asset | Poster, shelf, window opening |
+| Surface | Parent instance ID, support ID and local offset and rotation | Monitor, mug, desk lamp |
+| Attachment | Parent instance ID and named socket | Curtains on a window, blanket on a bed |
+
+**Edit flow.** Select an item or drag a new one from the catalog. Cast a ray from the current camera to the eligible support. Preview snapping and rotation. Mark invalid placement with a reason. Validate support bounds, overlap, headroom, parent cycles and wall keep-out zones before applying one command. A rug may sit under a chair. Two solid chairs cannot share a footprint. Cancel restores the original state. Moving a parent moves its children. Removing it previews the affected group and returns the group to the catalog in one reversible operation. Allow individual child removal as well.
+
+After each commit, update the affected entities, light positions, collision volumes, navigation and pet destinations. Save only valid states. Undo and redo operate on the full change including children. A failed save keeps the edit visible and reports the failure. Switching layouts with pending changes requires saving or explicitly discarding them.
+
+## Windows change the shell
+
+Treat a window as a wall opening plus a reusable frame, glass, optional attachments and an exterior view. The starter shell has two independently editable walls. Permit zero or multiple windows, including windows on both walls.
+
+1. Project a proposed opening into wall coordinates. Reserve space for posts, trim and the entire frame. Reject overlapping openings and conflicts with mounted decorations. Allow furniture below a sill when clear.
+2. Split the wall at the sorted edges of its openings. Emit front and back faces only for solid cells, with returns around the openings and matching collision surfaces. Derive UVs from wall coordinates so that plaster stays continuous. Rebuild only affected walls when committing or undoing a move.
+3. Align the frame, glass, curtains and sill with the opening. Clip the city and glass effects to its bounds for the whole camera orbit. Test layered geometry and a window-local city texture with camera-dependent parallax. Outside layers must never leak around the cutaway.
+4. Update sunlight, shadows, rain and light spill. Keep direct light and movable-object shadows out of baked maps. Test for stray light entering from the open sides. Use hidden light blockers or a projected window mask if necessary. After removing the last window retain ambient and local light, stop exterior effects and remove direct window light.
+5. Invalidate lost pet perches and paths. Move the cat to a free reachable floor location before deleting its support. Recompute destinations from the current layout.
+
+## Presenting a frame
+
+A borderless NSPanel hosts the SwiftUI overlay and an MTKView. The first rendering experiment uses RealityKit's RealityRenderer with an orthographic camera. This gives the application a place to stop frame submissions and to add Metal color effects. [Rendering notes](RENDERING.md) cover depth limitations, picking and the fallback experiment.
+
+- **Show.** Resolve screen and drawable size, restore the committed room, sample the wall clock and available observations, reconcile elapsed time, reset the monotonic frame clock and present. Refresh stale data asynchronously.
+- **Visible.** Evaluate time and weather, then apply enabled system responses and explicit user overrides. Advance the pet and animations with bounded frame deltas. Update only changed entities. Present at the selected cadence. While editing, reserve scene input for placement and pause autonomous pet movement.
+- **Hide, occlusion or sleep.** Pause the view, stop manual draws, animation, audio and polling. Cancel redundant requests. Drain in-flight work. Retain reusable resources within the memory target. Reopening derives current state directly without replaying missed frames or random events.
+
+Use a pure simulation clock with real, fixed and accelerated modes. Resolve sunrise and sunset for the selected location's date. Derive lighting from continuous curves, then weather modifiers. An explicit lamp switch wins over automatic lighting. The camera, layout validator, weather mapping and pet state machine must be testable without a GPU. [Platform notes](PLATFORM.md) describe privacy and fallback behavior.
+
+## Decisions for the first prototype
+
+Test macOS 15+ on Apple silicon, the panel lifecycle, orthographic rendering and a representative movable object. Prove a working window cutout before producing a full asset library. Keep the option of a dedicated Metal renderer open for discussion if real captures or profiling show a material shortfall. No engine change or visible quality reduction is implicit in this proposal.
