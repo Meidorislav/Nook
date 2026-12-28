@@ -1,28 +1,47 @@
 import Foundation
 
-/// A small, filtered atlas for the fixed test layout. Its shadows are local to
-/// this study. Editable furniture will need independent contact shadows.
+/// A one-row palette with an optional painted top surface below it. Only
+/// object-local details are baked here, so the furniture can move freely.
 enum StudyTexture {
-    static let width = 256
-    static let floorRows = 192
-    static let deskRows = 60
-    static let height = 1 + floorRows + deskRows
+    static let width = 128
 
-    static func bake(palette: [UInt8]) -> [UInt8] {
+    enum Surface {
+        case desk, nightstand, rug, mattress
+
+        var rows: Int {
+            switch self {
+            case .desk: 56
+            case .nightstand: 40
+            case .rug: 96
+            case .mattress: 128
+            }
+        }
+    }
+
+    static func lit(_ color: SIMD3<Float>, daylight: Float) -> SIMD3<Float> {
+        let shade = color * SIMD3<Float>(0.46, 0.47, 0.69) + [9, 6, 18]
+        return shade + (color - shade) * min(1, max(0, daylight))
+    }
+
+    static func bake(palette: [UInt8], surface: Surface?, daylight: Float) -> [UInt8] {
         let stride = width * 4
         precondition(palette.count <= stride)
-        var pixels = [UInt8](repeating: 255, count: stride * height)
+        var pixels = [UInt8](repeating: 255, count: stride * (1 + (surface?.rows ?? 0)))
         pixels.replaceSubrange(0..<palette.count, with: palette)
-        for row in 0..<(height - 1) {
+        guard let surface else { return pixels }
+        for row in 0..<surface.rows {
+            let v = Float(row) / Float(surface.rows - 1)
             for column in 0..<width {
                 let u = Float(column) / Float(width - 1)
                 let light: SIMD3<Float>
-                if row < floorRows {
-                    let v = Float(row) / Float(floorRows - 1)
-                    light = floor(x: 2.44 * u - 1.22, z: 2.04 * v - 1.02)
-                } else {
-                    let v = Float(row - floorRows) / Float(deskRows - 1)
-                    light = desk(x: 1.72 * u - 1.07, z: 0.75 * v - 0.845)
+                switch surface {
+                case .desk: light = desk(x: 1.72 * u - 0.86, z: 0.75 * v - 0.375, daylight: daylight)
+                case .nightstand: light = nightstand(x: u - 0.5, z: v - 0.5, daylight: daylight)
+                case .mattress:
+                    let pillow = spot((u - 0.5) / 0.42, (v - 0.17) / 0.125)
+                    let cover = ramp((v - 0.23 - 0.05 * u) * 14)
+                    light = lit(SIMD3<Float>(251, 216, 172) * (1 - 0.42 * pillow - 0.23 * cover), daylight: daylight)
+                case .rug: light = rug(x: u - 0.5, z: v - 0.5, daylight: daylight)
                 }
                 let index = (row + 1) * stride + column * 4
                 for c in 0..<3 {
@@ -47,30 +66,34 @@ enum StudyTexture {
         return 2.5 * sin(phase) + 2 * cos(phase * 0.57 + 3 * x)
     }
 
-    private static func floor(x: Float, z: Float) -> SIMD3<Float> {
-        let plank = (z + 1.02) / 0.17
-        let band = 8 * sin(4 * floorf(plank)) - 24 * ramp(1 - abs(plank.rounded() - plank) * 17)
-        let shade = 0.64 + 0.36 * ramp((z + 0.52) * 1.2) + 0.07 * x
-        let chair = spot((x + 0.62) / 0.37, (z - 0.4) / 0.32)
-        let plant = spot((x - 0.87) / 0.26, (z + 0.4) / 0.23)
-        let tower = spot((x - 0.36) / 0.21, (z + 0.45) / 0.38)
-        let contacts = 0.54 * chair + 0.58 * plant + 0.5 * tower
-        let dx = x - 0.19 * z
-        let sun = ramp((0.42 - abs(abs(dx - 0.41) - 0.25) * 2) * 12)
-            * ramp((0.45 - abs(z - 0.38)) * 14)
-        let ambient = SIMD3<Float>(224, 135, 67) * (shade - contacts)
-        let detail = grain(x, z) + band
-        return ambient + SIMD3(9, 6, 25) + SIMD3(53, 78, 40) * sun + SIMD3(repeating: detail)
+    private static func desk(x: Float, z: Float, daylight: Float) -> SIMD3<Float> {
+        let mug = spot((x + 0.56) / 0.123, (z - 0.232) / 0.087)
+        let lamp = spot((x + 0.72) / 0.138, (z + 0.20) / 0.145)
+        let monitor = spot((x + 0.025) / 0.30, (z + 0.13) / 0.155)
+        let mat = ramp((0.46 - abs(x)) * 15) * ramp((0.19 - abs(z - 0.15)) * 23)
+        let occlusion = min(0.86, 0.69 * mug + 0.58 * monitor + 0.63 * lamp + 0.48 * mat)
+        let light = 1 - occlusion
+        let glow = spot((x + 0.59) / 0.28, (z - 0.01) / 0.26)
+        let base = SIMD3<Float>(228, 119, 31) * light + SIMD3(repeating: grain(x, z) + 6 * x)
+        return lit(base, daylight: daylight) + SIMD3(72, 81, 31) * glow * light + SIMD3(46, 14, 17) * occlusion
     }
 
-    private static func desk(x: Float, z: Float) -> SIMD3<Float> {
-        let mug = spot((x + 0.8) / 0.096, (z + 0.245) / 0.08)
-        let lamp = spot((x + 0.96) / 0.16, (z + 0.68) / 0.18)
-        let monitor = spot((x + 0.27) / 0.29, (z + 0.62) / 0.14)
-        let mat = ramp((0.46 - abs(x + 0.21)) * 15) * ramp((0.19 - abs(z + 0.32)) * 23)
-        let light = 1 - 0.47 * mug - 0.4 * monitor - 0.25 * lamp - 0.3 * mat
-        let glow = spot((x + 0.8) / 0.28, (z + 0.46) / 0.26)
-        return SIMD3<Float>(243, 145, 54) * light + SIMD3(46, 61, 25) * glow
-            + SIMD3(repeating: grain(x, z) + 6 * x)
+    private static func nightstand(x: Float, z: Float, daylight: Float) -> SIMD3<Float> {
+        let contact = spot(x / 0.19, (z + 0.16) / 0.17)
+        let glow = spot(x / 0.55, (z + 0.08) / 0.55)
+        let base = SIMD3<Float>(225, 121, 34) * (1 - 0.76 * contact)
+        return lit(base, daylight: daylight) + SIMD3(97, 73, 16) * glow + SIMD3(repeating: grain(x, z))
+    }
+
+    private static func rug(x: Float, z: Float, daylight: Float) -> SIMD3<Float> {
+        let edge = max(abs(x), abs(z) * 0.80 + 0.10)
+        let dx = abs(abs(x) - 0.334), dz = abs(z) * 0.80
+        let medallion = max(dx, dz) < 0.103 && dx + dz < 0.168
+        let cross = max(dx, dz) < 0.066 && min(dx, dz) < 0.022
+        let border = edge > 0.405 && edge < 0.475
+        let dye: SIMD3<Float> = (border || medallion) && !cross ? [196, 56, 38] : [244, 191, 131]
+        let threads = 2 * sin(z * 225) + 2 * cos(x * 186)
+        let tint = dye * (0.95 - x * 0.13 + z * 0.08) + SIMD3<Float>(repeating: threads)
+        return lit(tint, daylight: daylight)
     }
 }
