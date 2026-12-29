@@ -1,4 +1,5 @@
 import Foundation
+import Metal
 import Testing
 import simd
 @testable import Nook
@@ -17,13 +18,62 @@ struct EditorTests {
     }
 
     @Test func initialViewCanPickEveryItem() {
-        let items = RoomLayout.starter.items
-        for item in items {
-            let box = item.hitBox
-            let hit = camera.pick(point: project((box.min + box.max) / 2),
-                                  viewport: viewport, boxes: items.map(\.hitBox))
-            #expect(hit == item.id.uuidString, "Could not pick \(item.kind.title)")
+        let layout = RoomLayout.starter
+        let boxes = layout.hitBoxes
+        for item in layout.items {
+            let targets = boxes.filter { $0.name == item.id.uuidString }
+            let visible = targets.contains { box in
+                for x: Float in [0.5, 0.1, 0.9] {
+                    for y: Float in [0.5, 0.1, 0.9] {
+                        for z: Float in [0.5, 0.1, 0.9] {
+                            let point = box.min + (box.max - box.min) * SIMD3(x, y, z)
+                            if camera.pick(point: project(point), viewport: viewport, boxes: boxes) == box.name {
+                                return true
+                            }
+                        }
+                    }
+                }
+                return false
+            }
+            #expect(visible, "Could not pick \(item.kind.title)")
         }
+    }
+
+    @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func pointerMovesMugBetweenDesksAndOptionMovesTheGroup() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = LayoutStore(directory: directory)
+        let first = RoomItem(kind: .desk, z: 1.1)
+        let second = RoomItem(kind: .desk, z: -1)
+        let mug = RoomItem(kind: .mug, x: -0.5, parentID: first.id)
+        let layout = RoomLayout(items: [first, second, mug])
+        try store.save(layout)
+        let editor = Controls(store: store)
+        let view = RoomView()
+        view.controls = editor
+        editor.toggleEditing()
+        let grip = SIMD3<Float>(0, 0.1, 0)
+        let start = project(layout.transform(mug).position + grip)
+        let target = project([0.3, second.kind.height + 0.1, second.z])
+        view.beginDrag(at: start)
+        #expect(editor.selected?.id == mug.id)
+        view.drag(to: target)
+        view.cancelDrag()
+        #expect(editor.layout == layout)
+        view.beginDrag(at: start)
+        view.drag(to: target)
+        view.finishDrag(at: target)
+        let placed = try #require(editor.layout.item(mug.id))
+        #expect(placed.parentID == second.id)
+        #expect(abs(placed.x - 0.3) < 0.001)
+        view.beginDrag(at: target, group: true)
+        #expect(editor.selection == second.id)
+        let shifted = project([0.55, second.kind.height + 0.1, second.z])
+        view.drag(to: shifted)
+        view.finishDrag(at: shifted)
+        #expect(abs(editor.layout.transform(placed).position.x - 0.55) < 0.001)
+        #expect(try store.load() == editor.layout)
     }
 
     @Test func windowDragTransfersAndPreservesGrabHeight() {
@@ -87,6 +137,25 @@ struct EditorTests {
         #expect(try store.load() == .starter)
         reopened.undo()
         #expect(try store.load() == rendered)
+    }
+
+    @MainActor @Test func dialogsBlockRoomInputUntilDismissed() throws {
+        let dir = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let editor = Controls(store: LayoutStore(directory: dir))
+        editor.toggleEditing()
+        let mug = try #require(editor.layout.items.first { $0.kind == .mug })
+        editor.select(mug.id)
+        for dialog in [Controls.Dialog.layouts, .removeGroup] {
+            editor.dialog = dialog
+            editor.nudge(1, 0)
+            #expect(editor.selected == mug)
+            #expect(!editor.history.canUndo)
+        }
+        editor.dialog = nil
+        editor.nudge(1, 0)
+        #expect(editor.selected != mug)
+        #expect(editor.history.canUndo)
     }
 
     @MainActor @Test func failedRenderCannotCommitOrSave() throws {

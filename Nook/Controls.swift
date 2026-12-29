@@ -2,6 +2,8 @@ import SwiftUI
 
 @MainActor
 final class Controls: ObservableObject {
+    enum Dialog { case layouts, removeGroup }
+    @Published var dialog: Dialog?
     @Published var pinned = false
     @Published var problem: String?
     @Published var visible = false
@@ -17,19 +19,30 @@ final class Controls: ObservableObject {
     @Published private(set) var selection: UUID?
     @Published var feedback: String?
     @Published private(set) var saveError: String?
-    private let store: LayoutStore
-    let readOnly: Bool
+    let library: RoomLibrary
+    @Published private(set) var readOnly = false
 
     init(store: LayoutStore = LayoutStore()) {
-        self.store = store
+        let library = RoomLibrary(store: store)
+        self.library = library
         do {
-            history = LayoutHistory(try store.load())
+            history = LayoutHistory(try library.current.load())
             readOnly = false
         } catch {
             history = LayoutHistory(.starter)
             readOnly = true
             saveError = error.localizedDescription
         }
+    }
+
+    func switchRoom(to store: LayoutStore) throws {
+        guard saveError == nil || readOnly else { throw RoomLibrary.Failure.unsaved }
+        let loaded = try store.load()
+        try refresh(loaded)
+        history = LayoutHistory(loaded)
+        readOnly = false
+        saveError = nil
+        select(nil)
     }
 
     var layout: RoomLayout { history.current }
@@ -49,13 +62,13 @@ final class Controls: ObservableObject {
 
     func add(_ kind: ItemKind) {
         do {
-            let layout = try layout.adding(kind)
+            let layout = try layout.adding(kind, preferred: selection)
             commit(layout, selecting: layout.items.last?.id)
         } catch { feedback = error.localizedDescription }
     }
 
     func replacing(_ item: RoomItem) -> RoomLayout {
-        RoomLayout(items: layout.items.map { $0.id == item.id ? item : $0 })
+        layout.replacing(item)
     }
 
     func move(_ item: RoomItem) {
@@ -64,17 +77,41 @@ final class Controls: ObservableObject {
 
     func rotate() {
         guard var item = selected else { return }
-        if item.kind == .window {
-            item.wall = item.wall == .left ? .right : .left
+        if item.kind.mounted {
+            do { item = try layout.mounted(item, on: item.wall == .left ? .right : .left) }
+            catch { feedback = error.localizedDescription; return }
+        } else if item.kind == .duvet || item.kind == .mattress {
+            item.turns = (item.turns + 2) % 4
+            item.z = -item.z
         } else {
             item.turns = (item.turns + 1) % 4
         }
         move(item)
     }
 
+    func nudge(_ x: Float, _ z: Float) {
+        guard dialog == nil, var item = selected else { return }
+        if item.kind.mounted {
+            item.offset += (item.wall == .left ? -x : x) * 0.05
+            item.sill -= z * 0.05
+        } else {
+            let step: Float = item.parentID == nil ? 0.05 : 0.01
+            item.x += x * step
+            item.z += z * step
+        }
+        move(item)
+    }
+
+    func transfer(to parent: RoomItem?) {
+        guard let item = selected else { return }
+        do { move(try layout.transferring(item, to: parent)) }
+        catch { feedback = error.localizedDescription }
+    }
+
     func remove() {
         guard let selection else { return }
-        commit(RoomLayout(items: layout.items.filter { $0.id != selection }), selecting: nil)
+        let ids = layout.subtree(selection)
+        commit(RoomLayout(items: layout.items.filter { !ids.contains($0.id) }), selecting: nil)
     }
 
     func restore() { commit(.starter, selecting: nil) }
@@ -114,7 +151,7 @@ final class Controls: ObservableObject {
     func save() {
         guard !readOnly else { return }
         do {
-            try store.save(layout)
+            try library.current.save(layout)
             saveError = nil
         } catch {
             saveError = "Not saved. " + error.localizedDescription

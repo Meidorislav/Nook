@@ -135,7 +135,8 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     override func cancelOperation(_ sender: Any?) {
-        if dragOrigin != nil { cancelDrag() }
+        if controls?.dialog != nil { controls?.dialog = nil }
+        else if dragOrigin != nil { cancelDrag() }
         else if controls?.editing == true { controls?.toggleEditing() }
         else { window?.performClose(sender) }
     }
@@ -150,30 +151,40 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     private func pick(_ p: CGPoint) -> UUID? {
-        let boxes = controls?.layout.items.map(\.hitBox) ?? []
+        let boxes = controls?.layout.hitBoxes ?? []
         return orbit.pick(point: p, viewport: bounds.size, boxes: boxes).flatMap(UUID.init)
     }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        let start = point(event)
+        beginDrag(at: point(event), group: event.modifierFlags.contains(.option))
+    }
+
+    func beginDrag(at start: CGPoint, group: Bool = false) {
         dragOrigin = start
         dragStart = orbit
         dragged = false
         if let controls, controls.editing {
-            controls.select(pick(start))
-            moving = controls.selected
+            var picked = controls.layout.item(pick(start))
+            if group {
+                while let parent = controls.layout.item(picked?.parentID) { picked = parent }
+            }
+            controls.select(picked?.id)
+            moving = picked
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
+        drag(to: point(event))
+    }
+
+    func drag(to p: CGPoint) {
         guard let start = dragOrigin else { return }
-        let p = point(event)
         let dx = p.x - start.x, dy = p.y - start.y
         guard dragged || hypot(dx, dy) > 3 else { return }
         dragged = true
         if let moving, let controls {
-            let item = orbit.dragged(moving, from: start, to: p, viewport: bounds.size)
+            let item = orbit.dragged(moving, in: controls.layout, from: start, to: p, viewport: bounds.size)
             guard item != candidate else { return }
             candidate = item
             do {
@@ -192,6 +203,10 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
+        finishDrag(at: point(event), doubleClick: event.clickCount == 2)
+    }
+
+    func finishDrag(at p: CGPoint, doubleClick: Bool = false) {
         guard dragOrigin != nil else { return }
         defer {
             dragOrigin = nil
@@ -200,12 +215,26 @@ final class RoomView: MTKView, MTKViewDelegate {
         }
         if let candidate, let moving {
             room.preview(moving)
-            if bounds.contains(convert(event.locationInWindow, from: nil)) { controls?.move(candidate) }
+            if bounds.contains(p) { controls?.move(candidate) }
             else { controls?.feedback = "Move canceled." }
         } else if !dragged {
-            let id = pick(point(event))
-            if id == nil && event.clickCount == 2 { reset() }
+            let id = moving?.id ?? pick(p)
+            if id == nil && doubleClick { reset() }
             else { controls?.select(id) }
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard let controls, controls.editing, controls.selection != nil, dragOrigin == nil else {
+            super.keyDown(with: event)
+            return
+        }
+        switch event.keyCode {
+        case 123: controls.nudge(-1, 0)
+        case 124: controls.nudge(1, 0)
+        case 125: controls.nudge(0, 1)
+        case 126: controls.nudge(0, -1)
+        default: super.keyDown(with: event)
         }
     }
 

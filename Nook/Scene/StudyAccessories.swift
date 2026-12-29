@@ -1,0 +1,172 @@
+import Foundation
+import simd
+
+extension Study {
+    static func monitor(_ m: StudyMesh) {
+        m.box([0, 0.011, 0], [0.32, 0.022, 0.18], 0x242237)
+        m.box([0, 0.023, 0], [0.30, 0.004, 0.16], 0x44475A)
+        m.box([0, 0.151, -0.049], [0.068, 0.26, 0.045], 0x202136)
+        m.box([0, 0.343, -0.051], [0.19, 0.15, 0.066], 0x373951)
+        m.box([0, 0.375, -0.018], [0.94, 0.53, 0.045], 0x141627)
+        m.box([0, 0.38, 0.006], [0.90, 0.48, 0.002], 0x202337)
+        m.box([-0.37, 0.38, 0.008], [0.16, 0.48, 0.002], 0x38354B)
+        // Short syntax fragments on the display. They never use system or user content.
+        m.emissive = true
+        m.box([0.433, 0.124, 0.006], [0.017, 0.005, 0.002], 0x9DEBFC)
+        let accents = [0xE66D7B, 0x4DC2BA, 0xF5A546, 0x9785D2]
+        for row in 0..<10 {
+            let y = 0.575 - Float(row) * 0.042
+            let x = -0.24 + Float([0, 1, 2, 1, 2][row % 5]) * 0.035
+            let width = Float((row * 3) % 5 + 2) * 0.035
+            m.box([x + width/2, y, 0.010], [width, 0.013, 0.002], accents[row % 4])
+            let tail = Float((row * 4) % 7 + 1) * 0.035
+            m.box([x + width + tail/2 + 0.019, y, 0.010], [tail, 0.013, 0.002], accents[(row+1) % 4])
+            if row < 6 {
+                m.box([-0.39, y, 0.011], [0.065, 0.012, 0.002], 0xFFB36C)
+            }
+        }
+    }
+
+    static func tower(_ m: StudyMesh) {
+        let graphite = 0x272538
+        for x: Float in [-0.11, 0.11] {
+            for z: Float in [-0.21, 0.21] {
+                m.box([x, 0.011, z], [0.068, 0.022, 0.062], graphite)
+            }
+        }
+        m.box([0, 0.31, -0.011], [0.31, 0.579, 0.532], graphite)
+        m.box([0, 0.31, 0.257], [0.298, 0.568, 0.012], 0x171C30)
+        m.box([-0.156, 0.31, -0.02], [0.003, 0.506, 0.442], 0x213449)
+        for y: Float in [0.245, 0.27] {
+            m.box([-0.158, y, -0.056], [0.002, 0.021, 0.292], 0x41607C)
+        }
+        // Light reflected in the side panel, the top intake and two USB ports.
+        m.face([[-0.159, 0.543, -0.215], [-0.159, 0.543, -0.12],
+                [-0.159, 0.305, 0.062], [-0.159, 0.305, 0.022]], 0x3E6580)
+        for i in 0..<7 {
+            m.box([0, 0.599, -0.19 + Float(i)*0.043], [0.219, 0.002, 0.019], 0x111526)
+        }
+        for x: Float in [-0.10, -0.055] {
+            m.box([x, 0.574, 0.265], [0.028, 0.012, 0.005], 0x536689)
+        }
+        m.emissive = true
+        m.disc([0.105, 0.574, 0.266], 0.009, 0.009, 0x54ECE1, front: true)
+        m.box([-0.159, 0.259, -0.054], [0.002, 0.006, 0.24], 0x35B0BF)
+        for y: Float in [0.165, 0.418] {
+            let center = Point(0, y, 0.263)
+            for (index, band) in [(0.121, 0x254058), (0.111, 0x1C738B), (0.102, 0x52FFF5),
+                                  (0.089, 0x1B9EA6), (0.081, 0x123549)].enumerated() {
+                let r = Float(band.0)
+                m.disc(center + [0, 0, Float(index + 1)*0.002], r, r, band.1, front: true)
+            }
+            for blade in 0..<7 {
+                let a = Float(blade) * 2 * .pi / 7
+                func radial(_ angle: Float, _ radius: Float) -> Point {
+                    center + Point(cos(angle) * radius, sin(angle) * radius, 0.012)
+                }
+                m.face([radial(a, 0.019), radial(a + 0.4, 0.074), radial(a + 0.82, 0.07),
+                        radial(a + 0.63, 0.02)], 0x1F4C61)
+            }
+            m.disc(center + [0, 0, 0.014], 0.024, 0.024, 0x30657C, front: true)
+            m.disc(center + [0, 0, 0.016], 0.016, 0.016, 0x193244, front: true)
+        }
+    }
+
+    static func keyboard(_ m: StudyMesh) {
+        m.box([0, 0.009, 0], [0.46, 0.018, 0.16], 0x26263B)
+        m.box([0, 0.018, 0], [0.449, 0.005, 0.15], 0x161926)
+        for row in 0..<4 {
+            for column in 0..<12 {
+                if row == 3 && (4...7).contains(column) { continue }
+                let space = row == 3 && column == 3
+                let x = -0.198 + Float(column) * 0.036 + (space ? 0.072 : 0)
+                let z = -0.052 + Float(row) * 0.035
+                let accent = (row == 0 && column == 0) || (row >= 2 && column >= 10)
+                let width: Float = space ? 0.088 : 0.016
+                let rgb = accent ? 0xFF8A28 : (row == 3 ? 0x727385 : 0x9799AC)
+                func cap(_ w: Float, _ d: Float, _ y: Float) -> [Point] {
+                    [[x-w,y,z-d], [x-w,y,z+d], [x+w,y,z+d], [x+w,y,z-d]]
+                }
+                let lower = cap(width, 0.015, 0.020)
+                let upper = cap(width - 0.003, 0.012, 0.038)
+                for i in lower.indices {
+                    let j = (i + 1) % 4
+                    m.face([lower[i], lower[j], upper[j], upper[i]], rgb, shade: 0.46 + Float(i) * 0.1)
+                }
+                m.face(upper, rgb, shade: 1.05)
+            }
+        }
+    }
+
+    static func mouse(_ m: StudyMesh) {
+        // Faceted palm arch, two separate click plates and a recessed wheel.
+        let profile: [(z: Float, w: Float, h: Float)] = [
+            (-0.07, 0.030, 0.02), (-0.055, 0.045, 0.033), (-0.008, 0.044, 0.048),
+            (0.025, 0.05, 0.055), (0.059, 0.042, 0.036), (0.07, 0.025, 0.021)
+        ]
+        for sign: Float in [-1, 1] {
+            let sections = profile.map { (z,w,h) -> [Point] in
+                let gap: Float = z < 0 ? 0.0025 : 0
+                return [[sign*gap, h, z], [sign*w*0.68, h*0.91, z], [sign*w,h*0.51,z],
+                        [sign*w*0.92,0,z], [0,0,z]]
+            }
+            for i in 1..<sections.count {
+                let a = sections[i-1], b = sections[i]
+                for j in 0..<4 {
+                    m.face([a[j], a[j+1], b[j+1], b[j]], 0x515167, shade: 1.08 - Float(j)*0.26)
+                }
+            }
+            m.face(sections[0], 0x313049)
+            m.face(sections[sections.count-1], 0x343448)
+        }
+        m.box([0, 0.016, -0.035], [0.01, 0.03, 0.06], 0x1B1A28)
+        m.box([0, 0.043, -0.032], [0.01, 0.014, 0.025], 0x151522)
+    }
+
+    static func mug(_ m: StudyMesh) {
+        let red = 0xFB3412
+        let base = Point(-0.032, 0, 0)
+        // The rim and recessed coffee stay legible even when the mug is
+        // rotated away from the viewer. Keep the warm glaze in shadow.
+        func vertex(_ i: Int, _ radius: Float, _ y: Float) -> Point {
+            let angle = Float(i) * .pi / 6
+            return base + Point(radius * cos(angle), y, radius * sin(angle))
+        }
+        for i in 0..<12 {
+            let j = i + 1
+            let a = vertex(i, 0.066, 0.155), b = vertex(j, 0.066, 0.155)
+            let c = vertex(i, 0.056, 0.155), d = vertex(j, 0.056, 0.155)
+            let value = 0.92 + 0.19 * cos(Float(i) * .pi / 6 + 0.45)
+            m.face([vertex(i, 0.055, 0), vertex(j, 0.055, 0), b, a], red, shade: value)
+            m.face([a, b, d, c], 0xFFBD55, shade: 1.14)
+            m.face([c, d, vertex(j, 0.056, 0.136), vertex(i, 0.056, 0.136)], 0x912820, shade: 1.04)
+        }
+        m.disc(base + [0, 0.139, 0], 0.056, 0.056, 0x411727)
+        m.disc(base + [0.022, 0.14, -0.02], 0.019, 0.006, 0xAC5730)
+        let handle: [Point] = [
+            [0.021, 0.12, 0], [0.069, 0.12, 0], [0.087, 0.103, 0],
+            [0.085, 0.064, 0], [0.067, 0.041, 0], [0.02, 0.04, 0]
+        ]
+        for i in 1..<handle.count {
+            m.beam(handle[i-1], handle[i], 0.021, 0xFF5029)
+        }
+    }
+
+    static func deskLamp(_ m: StudyMesh) {
+        let metal = 0x343448
+        m.box([-0.10, 0.015, 0], [0.14, 0.03, 0.16], metal)
+        m.box([-0.10, 0.032, 0], [0.126, 0.006, 0.147], 0x515060)
+        m.beam([-0.11, 0.03, 0], [-0.101, 0.28, -0.035], 0.034, metal)
+        m.beam([-0.101, 0.28, -0.035], [-0.12, 0.548, 0], 0.031, metal)
+        m.beam([-0.12, 0.548, 0], [-0.052, 0.58, 0], 0.026, metal)
+        for hinge: Point in [[-0.101, 0.28, -0.035], [-0.12, 0.548, 0]] {
+            m.wheel(hinge, radius: 0.023, depth: 0.044, rgb: 0x242534)
+            m.disc(hinge + [0,0,0.023], 0.012, 0.012, 0xBD8F62, front: true)
+        }
+        m.box([0.05, 0.58, 0], [0.24, 0.04, 0.08], metal)
+        m.emissive = true
+        m.box([0.05, 0.55, 0], [0.224, 0.020, 0.078], 0xFFB53C)
+        m.box([0.05, 0.55, 0.04], [0.212, 0.012, 0.004], 0xFFF9BD)
+        m.box([0.05, 0.538, 0], [0.212, 0.004, 0.072], 0xFFF9BD)
+    }
+}

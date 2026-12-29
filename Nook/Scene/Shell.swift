@@ -36,14 +36,9 @@ struct Shell {
         var shell = Shell(height: 164, light: light)
         let s = RoomLayout.halfSize, h = RoomLayout.wallHeight
         let opening = light.windows.first { $0.wall == wall }
-        let printVisible = wall == .right && opening == nil
         shell.paint { a, b in
             let u = (2 * a - 1) * s, y = (1 - b) * h
-            let plaster = light.plaster(wall, horizontal: u, height: y)
-            if printVisible, let ink = printColor(x: u - 0.75, y: y - 1.66) {
-                return ink * (0.53 + 0.47 * light.strength) + plaster * 0.07
-            }
-            return plaster
+            return light.plaster(wall, horizontal: u, height: y)
         }
 
         // Local +X runs toward the corner on the left wall, away on the right.
@@ -92,13 +87,35 @@ struct Shell {
         box([x, y + h/2 - 0.04, 0.07], [0.09, 0.16, 0.04], 0xBD7940)
     }
 
-    // A small screen-printed skyline on the blank right wall. The print is
-    // part of this wall finish and is omitted when the wall has an opening.
-    private static func printColor(x: Float, y: Float) -> Point? {
+    /// The print, paper edge and four pieces of tape form a single movable object.
+    @MainActor static func poster(_ light: Daylight) throws -> Entity {
+        var paper = Shell(height: 288, light: light)
+        let x: Float = 0.50, y: Float = 0.60
+        paper.paint { a, b in
+            let ink = printColor(x: (a - 0.5) * 1.06, y: (0.5 - b) * 1.26)
+            let fade = 0.97 + 0.035 * sin(18 * a + 8 * b) * cos(15 * b) - 0.09 * b
+            return ink * (0.55 + 0.45 * light.strength) * fade
+        }
+        paper.box([0, 0, 0.006], [2*x, 2*y, 0.009], 0xA45B39, mapped: .front)
+        paper.panel([-x,y,0.011], [-x,-y,0.011], [x,-y,0.011], [x,y,0.011],
+                    from: [0,0], to: [1,1])
+        for sx: Float in [-1, 1] {
+            for sy: Float in [-1, 1] {
+                let center = Point(sx * 0.469, sy * 0.567, 0.014)
+                let long = Point(sx * 0.059, -sy * 0.063, 0)
+                let short = Point(sx * 0.024, sy * 0.023, 0)
+                let start = center - long - short, end = center + long + short
+                let strip = [start, center - long + short, end, center + long - short]
+                paper.write(Point(254, 192, 68) * (0.58 + 0.42 * light.strength), at: 240)
+                paper.quad(sx != sy ? strip : Array(strip.reversed()))
+                paper.uv += Array(repeating: [240.5, 0.5], count: 4)
+            }
+        }
+        return try paper.model(ItemKind.poster.title)
+    }
+
+    private static func printColor(x: Float, y: Float) -> Point {
         let dx = abs(x), dy = abs(y)
-        let tape = abs(dx - 0.51 + dy - 0.60) < 0.064 && abs(dx - dy + 0.09) < 0.21
-        if tape { return [255, 202, 71] }
-        guard dx < 0.53, dy < 0.63 else { return nil }
         if dx > 0.49 || dy > 0.59 { return [246, 202, 165] }
         if y < -0.39 + 0.11 * x { return [42, 63, 117] }
         let column = floorf((x + 0.55) * 7)

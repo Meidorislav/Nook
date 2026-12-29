@@ -4,6 +4,7 @@ import RealityKit
 @MainActor
 final class RoomScene {
     let root = Entity()
+    private var layout = RoomLayout(items: [])
     private var objects: [UUID: Entity] = [:]
     private(set) var cities: [Wall: City] = [:]
     private var surfaces = Entity()
@@ -36,11 +37,29 @@ final class RoomScene {
         var models: [UUID: Entity] = [:]
         var library = lighting?.strength == light.strength ? prototypes : [:]
         for item in layout.items where item.kind != .window {
-            let prototype = try library[item.kind] ?? Study.make(item.kind, daylight: light.strength)
-            library[item.kind] = prototype
-            let model = prototype.clone(recursive: true)
-            model.orientation = simd_quatf(angle: item.angle, axis: [0, 1, 0])
-            model.position = item.position
+            let children = layout.items.filter {
+                item.kind != .books && $0.parentID == item.id && $0.kind != .tower
+            }
+            let model: Entity
+            if children.isEmpty, let prototype = library[item.kind] {
+                model = prototype.clone(recursive: true)
+            } else {
+                switch item.kind {
+                case .poster:
+                    model = try Shell.poster(light)
+                case .books, .headphones, .succulent:
+                    // Keep the USD root transform, including the Z-up conversion.
+                    model = Entity()
+                    model.name = item.kind.title
+                    model.addChild(try Decor.make(item.kind, daylight: light.strength))
+                default:
+                    model = try Study.make(item.kind, daylight: light.strength, children: children)
+                }
+                if children.isEmpty { library[item.kind] = model.clone(recursive: true) }
+            }
+            let transform = layout.transform(item)
+            model.orientation = simd_quatf(angle: transform.angle, axis: [0, 1, 0])
+            model.position = transform.position
             models[item.id] = model
             shell.addChild(model)
         }
@@ -57,6 +76,7 @@ final class RoomScene {
         walls = panels
         for panel in panels.values { shell.addChild(panel) }
         lighting = light
+        self.layout = layout
         objects = models
         surfaces.removeFromParent()
         surfaces = shell
@@ -74,10 +94,18 @@ final class RoomScene {
     func preview(_ item: RoomItem?, valid: Bool = true) {
         outline.removeFromParent()
         guard let item else { return }
-        let window = item.kind == .window
-        if !window { objects[item.id]?.position = item.position }
-        let w = item.kind.width + 0.06
-        let h = (window ? item.kind.height : item.kind.depth) + 0.06
+        let preview = layout.replacing(item)
+        let wall = item.kind.mounted
+        for id in preview.subtree(item.id) {
+            guard let object = objects[id], let candidate = preview.item(id) else { continue }
+            let pose = preview.transform(candidate)
+            object.position = pose.position
+            object.orientation = simd_quatf(angle: pose.angle, axis: [0, 1, 0])
+        }
+        let pose = preview.transform(item)
+        let stroke: Float = min(0.026, item.kind.width * 0.10)
+        let w = item.kind.width + stroke * 2
+        let h = (wall ? item.kind.height : item.kind.depth) + stroke * 2
         let paint = UnlitMaterial(color: valid ? .systemMint : .systemRed)
         if outline.children.isEmpty {
             for _ in 0..<4 { outline.addChild(ModelEntity(mesh: edge, materials: [paint])) }
@@ -85,13 +113,14 @@ final class RoomScene {
         for (index, entity) in outline.children.enumerated() {
             let sign: Float = index % 2 == 0 ? 1 : -1
             entity.position = index < 2 ? [sign * w/2, 0, 0] : [0, sign * h/2, 0]
-            entity.scale = index < 2 ? [0.026, h, 0.026] : [w, 0.026, 0.026]
+            entity.scale = index < 2 ? [stroke, h, stroke] : [w, stroke, stroke]
             (entity as? ModelEntity)?.model?.materials = [paint]
         }
-        let rotation = simd_quatf(angle: item.angle, axis: [0, 1, 0])
+        let rotation = simd_quatf(angle: pose.angle, axis: [0, 1, 0])
         let tilt = simd_quatf(angle: -.pi/2, axis: [1, 0, 0])
-        outline.orientation = window ? rotation : rotation * tilt
-        outline.position = item.position + rotation.act(window ? [0, 0, 0.11] : [0, 0.037, 0])
+        outline.orientation = wall ? rotation : rotation * tilt
+        let padding: Float = item.parentID == nil ? 0.037 : stroke
+        outline.position = pose.position + rotation.act(wall ? [0, 0, item.depth + 0.01] : [0, padding, 0])
         root.addChild(outline)
     }
 }
