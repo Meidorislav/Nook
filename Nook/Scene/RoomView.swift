@@ -24,14 +24,18 @@ struct FrameClock {
 final class RoomView: MTKView, MTKViewDelegate {
     private var renderer: RealityRenderer?
     private let camera = Entity()
-    private var orbit = OrbitCamera.study
+    private var orbit = OrbitCamera.room
+    private var zoom: Float = 1
     private var clock = FrameClock()
     private var dragOrigin: CGPoint?
     private var dragStart = OrbitCamera()
     private var dragged = false
     private let logger = Logger(subsystem: "com.meidorislav.Nook", category: "Rendering")
     private(set) var submissions = 0
-    var onPick: ((String?) -> Void)?
+    weak var controls: Controls?
+    private let room = RoomScene()
+    private var moving: RoomItem?
+    private var candidate: RoomItem?
     var onFailure: ((String) -> Void)?
 
     init() {
@@ -60,7 +64,8 @@ final class RoomView: MTKView, MTKViewDelegate {
                 scene.cameraSettings.isToneMappingEnabled = false
                 scene.cameraSettings.antialiasing = .multisample4X
                 updateCamera()
-                scene.entities.append(contentsOf: [camera, try Study.make()])
+                try refresh(controls?.layout ?? .starter)
+                scene.entities.append(contentsOf: [camera, room.root])
                 scene.activeCamera = camera
                 renderer = scene
             } catch {
@@ -96,52 +101,117 @@ final class RoomView: MTKView, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     private func updateCamera() {
+        orbit.scale = orbit.fittedSpan * zoom
         var lens = OrthographicCameraComponent()
         lens.near = 0.1
         lens.far = 20
         lens.scaleDirection = .vertical
         lens.scale = orbit.scale * 0.5  // RealityKit takes the half-height of the frustum.
         camera.components.set(lens)
+        room.parallax(orbit)
         camera.look(at: orbit.target, from: orbit.position, relativeTo: nil)
     }
 
+    func refresh(_ layout: RoomLayout) throws {
+        try room.display(layout, orbit: orbit)
+    }
+
+    func highlight(_ item: RoomItem?) { room.preview(item) }
+
     func reset() {
-        orbit = .study
-        onPick?(nil)
+        cancelDrag()
+        orbit = .room
+        zoom = 1
+        controls?.select(nil)
         updateCamera()
     }
 
+    func cancelDrag() {
+        if let moving { room.preview(moving) }
+        moving = nil
+        candidate = nil
+        dragOrigin = nil
+        controls?.feedback = nil
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        if dragOrigin != nil { cancelDrag() }
+        else if controls?.editing == true { controls?.toggleEditing() }
+        else { window?.performClose(sender) }
+    }
+
+    override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    private func point(_ event: NSEvent) -> CGPoint {
+        var p = convert(event.locationInWindow, from: nil)
+        if !isFlipped { p.y = bounds.height - p.y }
+        return p
+    }
+
+    private func pick(_ p: CGPoint) -> UUID? {
+        let boxes = controls?.layout.items.map(\.hitBox) ?? []
+        return orbit.pick(point: p, viewport: bounds.size, boxes: boxes).flatMap(UUID.init)
+    }
+
     override func mouseDown(with event: NSEvent) {
-        dragOrigin = event.locationInWindow
+        window?.makeFirstResponder(self)
+        let start = point(event)
+        dragOrigin = start
         dragStart = orbit
         dragged = false
+        if let controls, controls.editing {
+            controls.select(pick(start))
+            moving = controls.selected
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard let start = dragOrigin else { return }
-        let dx = event.locationInWindow.x - start.x
-        let dy = event.locationInWindow.y - start.y
+        let p = point(event)
+        let dx = p.x - start.x, dy = p.y - start.y
         guard dragged || hypot(dx, dy) > 3 else { return }
         dragged = true
-        orbit.azimuth = dragStart.azimuth - Float(dx) * 0.009
-        orbit.elevation = min(1.25, max(0.13, dragStart.elevation - Float(dy) * 0.007))
-        updateCamera()
+        if let moving, let controls {
+            let item = orbit.dragged(moving, from: start, to: p, viewport: bounds.size)
+            guard item != candidate else { return }
+            candidate = item
+            do {
+                try controls.replacing(item).validate()
+                controls.feedback = nil
+                room.preview(item)
+            } catch {
+                controls.feedback = error.localizedDescription
+                room.preview(item, valid: false)
+            }
+        } else {
+            orbit.azimuth = min(1.27, max(0.30, dragStart.azimuth - Float(dx) * 0.009))
+            orbit.elevation = min(0.91, max(0.23, dragStart.elevation + Float(dy) * 0.007))
+            updateCamera()
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { dragOrigin = nil }
-        guard !dragged, dragOrigin != nil else { return }
-        var point = convert(event.locationInWindow, from: nil)
-        if !isFlipped { point.y = bounds.height - point.y }
-        let item = orbit.pick(point: point, viewport: bounds.size, boxes: Study.boxes)
-        if item == nil && event.clickCount == 2 { reset() }
-        else { onPick?(item) }
+        guard dragOrigin != nil else { return }
+        defer {
+            dragOrigin = nil
+            moving = nil
+            candidate = nil
+        }
+        if let candidate, let moving {
+            room.preview(moving)
+            if bounds.contains(convert(event.locationInWindow, from: nil)) { controls?.move(candidate) }
+            else { controls?.feedback = "Move canceled." }
+        } else if !dragged {
+            let id = pick(point(event))
+            if id == nil && event.clickCount == 2 { reset() }
+            else { controls?.select(id) }
+        }
     }
 
     override func magnify(with event: NSEvent) {
-        orbit.scale = min(6, max(1.6, orbit.scale * exp(-Float(event.magnification))))
+        guard dragOrigin == nil else { return }
+        zoom = min(1.35, max(0.37, zoom * exp(-Float(event.magnification))))
         updateCamera()
     }
 }

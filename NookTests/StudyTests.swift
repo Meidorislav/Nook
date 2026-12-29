@@ -1,34 +1,37 @@
-import CoreGraphics
 import Metal
 import RealityKit
 import Testing
 @testable import Nook
 
 struct StudyTests {
-    /// Sample visible objects in the captured 2x panel, excluding its 40 pt footer.
-    @MainActor @Test func picksVisibleObjectsInTheDefaultView() {
-        let view = CGSize(width: 960, height: 880)
-        let samples: [(String?, CGFloat, CGFloat)] = [
-            ("Lamp", 178, 257), ("Monitor", 330, 242), ("Keyboard", 370, 360),
-            ("Mouse", 442, 335), ("Mug", 279, 402), ("Desk", 475, 295),
-            ("PC", 528, 454), ("Chair", 447, 492), ("Plant", 620, 386),
-            ("Floor", 648, 545), (nil, 860, 110)
-        ]
-        for (name, x, y) in samples {
-            let item = OrbitCamera.study.pick(point: CGPoint(x: x, y: y), viewport: view, boxes: Study.boxes)
-            #expect(item == name, "Viewport point (\(x), \(y))")
+    @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func furnitureFitsItsPlacementBounds() throws {
+        for kind in ItemKind.allCases where kind != .window {
+            let item = try Study.make(kind, daylight: 1)
+            let model = try #require(item.components[ModelComponent.self])
+            #expect(model.materials.count == 1)
+            #expect(item.name == kind.title)
+            #expect(item.position == .zero)
+            let bounds = item.visualBounds(relativeTo: nil)
+            let epsilon: Float = 0.0001
+            #expect(abs(bounds.min.y) < epsilon)
+            #expect(abs(bounds.max.y - kind.height) < epsilon)
+            #expect(bounds.min.x >= -kind.width / 2 - epsilon)
+            #expect(bounds.max.x <= kind.width / 2 + epsilon)
+            #expect(bounds.min.z >= -kind.depth / 2 - epsilon)
+            #expect(bounds.max.z <= kind.depth / 2 + epsilon)
         }
     }
 
-    @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
-    func studyBuildsAtTheExpectedScale() throws {
-        let study = try Study.make()
-        let model = try #require(study.components[ModelComponent.self])
-        #expect(model.materials.count == 1)
-        let bounds = study.visualBounds(relativeTo: nil)
-        #expect(abs(bounds.extents.x - 2.04) < 0.001)
-        #expect(abs(bounds.extents.z - 2.44) < 0.001)
-        #expect(abs(bounds.min.y + 0.15) < 0.001)
-        #expect(abs(bounds.max.y - 1.43) < 0.001)
+    @Test func daylightChangesSurfacesWithoutChangingThePaletteRow() {
+        let palette: [UInt8] = [24, 45, 122, 255]
+        for surface: StudyTexture.Surface in [.desk, .nightstand, .rug, .mattress] {
+            let day = StudyTexture.bake(palette: palette, surface: surface, daylight: 1)
+            let shade = StudyTexture.bake(palette: palette, surface: surface, daylight: 0)
+            #expect(day.count == StudyTexture.width * (surface.rows + 1) * 4)
+            #expect(day.prefix(palette.count).elementsEqual(palette))
+            #expect(shade.prefix(palette.count).elementsEqual(palette))
+            #expect(day.reduce(0) { $0 + Int($1) } > shade.reduce(0) { $0 + Int($1) })
+        }
     }
 }

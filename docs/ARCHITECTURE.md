@@ -1,6 +1,6 @@
 # Nook architecture
 
-Stage 1 uses a native Swift app target and a test target. The room document and editor below describe the next stages. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Stage 2 implements a native Swift app, a test target and an editable room. The sections below also describe the planned extensions for independent attachments and named layouts. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -14,6 +14,12 @@ Stage 1 uses a native Swift app target and a test target. The room document and 
 | Environment services | Weather cache, location, permission state and opt-in system observations | On demand |
 
 Use the main actor for AppKit, scene mutation and presentation. Use cancellable Swift concurrency tasks for I/O and an actor for cache writes. Decode data away from the render loop. Ignore results for a previous room, city or presentation generation. Load USDZ asynchronously and share mesh and material resources. Keep per-instance switches independent.
+
+## Stage 2 implementation
+
+`Controls` owns the current `LayoutHistory`, selection and save status. `RoomView` converts pointer motion into support-plane deltas with `OrbitCamera`. During a drag, only the furniture transform and placement outline change. The wall opening changes on release. The editor validates each proposed document and prepares the render resources before committing the history entry. `LayoutStore` then writes the previous known good document and the new state atomically to separate files.
+
+`RoomScene` shares mesh resources between duplicate items. It updates floor contacts for every change, reuses wall surfaces until a lamp or window moves and updates panorama UVs on camera changes. Schema 1 uses a fixed shell and a single document. Unsupported versions and unknown item kinds prevent editing. The file stays intact. The desk and lamp groups currently have fixed attachments.
 
 ## Editing is part of the room model
 
@@ -54,4 +60,4 @@ Use a pure simulation clock with real, fixed and accelerated modes. Resolve sunr
 
 ## Prototype findings
 
-The [native prototype](STAGE-1.md) validates panel lifecycle, orthographic rendering and picking on Apple silicon. The next step is a movable object in an editable shell. Prove a working window cutout before producing a full asset library. Keep the option of a dedicated Metal renderer open for discussion if real captures or profiling show a material shortfall. No engine change or visible quality reduction is implicit in this proposal.
+The [native prototype](STAGE-1.md) validates panel lifecycle, orthographic rendering and picking on Apple silicon. The [editable shell](STAGE-2.md) validates wall cutouts, furniture placement and local recovery. The [gauge](FIXTURE.md) checks scale and handedness for future model imports. Keep the option of a dedicated Metal renderer open for discussion if real captures or profiling show a material shortfall. No engine change or visible quality reduction is implicit in this proposal.

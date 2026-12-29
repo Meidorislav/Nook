@@ -1,0 +1,182 @@
+import CoreGraphics
+import Foundation
+import RealityKit
+import simd
+
+/// One mesh per receiving surface. The shared first texture row holds flat
+/// swatches for cut edges, the window reveal and the stepped wooden frame.
+struct Shell {
+    typealias Point = SIMD3<Float>
+    private static let width = 256
+    private let height: Int
+    private var vertices: [Point] = []
+    private var uv: [SIMD2<Float>] = []
+    private var indices: [UInt32] = []
+    private var pixels: [UInt8]
+    private let light: Daylight
+
+    private init(height: Int, light: Daylight) {
+        self.height = height
+        self.light = light
+        pixels = Array(repeating: 255, count: (height + 1) * Self.width * 4)
+    }
+
+    @MainActor static func floor(_ light: Daylight) throws -> Entity {
+        var shell = Shell(height: width, light: light)
+        let s = RoomLayout.halfSize
+        shell.paint { u, v in light.floor(x: (2 * u - 1) * s, z: (2 * v - 1) * s) }
+        shell.panel([-s, 0, -s], [-s, 0, s], [s, 0, s], [s, 0, -s],
+                    from: [0, 0], to: [1, 1])
+        shell.box([0, -0.07, 0], [2*s, 0.14, 2*s], 0xB55B26, mapped: .top)
+        shell.box([0, -0.148, 0], [2*s - 0.05, 0.018, 2*s - 0.05], 0x8B452F)
+        return try shell.model("Floor")
+    }
+
+    @MainActor static func wall(_ wall: Wall, light: Daylight) throws -> Entity {
+        var shell = Shell(height: 164, light: light)
+        let s = RoomLayout.halfSize, h = RoomLayout.wallHeight
+        let opening = light.windows.first { $0.wall == wall }
+        let printVisible = wall == .right && opening == nil
+        shell.paint { a, b in
+            let u = (2 * a - 1) * s, y = (1 - b) * h
+            let plaster = light.plaster(wall, horizontal: u, height: y)
+            if printVisible, let ink = printColor(x: u - 0.75, y: y - 1.66) {
+                return ink * (0.53 + 0.47 * light.strength) + plaster * 0.07
+            }
+            return plaster
+        }
+
+        // Local +X runs toward the corner on the left wall, away on the right.
+        // A 2.5 m opening plus its trim fits at most once on each 4.2 m wall.
+        if let window = opening {
+            let center = wall == .left ? -window.offset : window.offset
+            let l = center - window.width / 2, r = center + window.width / 2
+            let b = window.sill, t = b + window.kind.height
+            shell.section(-s, l, 0, h)
+            shell.section(r, s, 0, h)
+            shell.section(l, r, 0, b)
+            shell.section(l, r, t, h)
+            shell.frame(center, b, window.width, window.kind.height)
+        } else {
+            shell.section(-s, s, 0, h)
+        }
+        let model = try shell.model(wall.rawValue)
+        model.position = wall == .left ? [-s, 0, 0] : [0, 0, -s]
+        if wall == .left {
+            model.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
+            // Close the square where the two wall thicknesses meet.
+            var corner = Shell(height: 1, light: light)
+            corner.box([s + 0.07, h / 2, -0.07], [0.14, h, 0.14], 0xEEAF75)
+            model.addChild(try corner.model("Corner"))
+        }
+        return model
+    }
+
+    private mutating func section(_ a: Float, _ b: Float, _ l: Float, _ h: Float) {
+        let span = RoomLayout.halfSize * 2, height = RoomLayout.wallHeight
+        panel([a, h, 0], [a, l, 0], [b, l, 0], [b, h, 0],
+              from: [a/span + 0.5, 1 - h/height], to: [b/span + 0.5, 1 - l/height])
+        box([(a+b)/2, (l+h)/2, -0.07], [b-a, h-l, 0.14], 0xEBA454, mapped: .front)
+    }
+
+    private mutating func frame(_ x: Float, _ y: Float, _ w: Float, _ h: Float) {
+        for sign: Float in [-1, 1] {
+            let edge = x + sign * (w / 2 + 0.02)
+            box([edge, y + h/2, -0.035], [0.105, h + 0.11, 0.10], 0x734957)
+            box([edge - sign * 0.035, y + h/2, 0.017], [0.035, h, 0.035], 0xFFD49D)
+            box([x, y + h/2 + sign * (h/2 + 0.018), -0.031], [w, 0.085, 0.10], 0x7A5357)
+        }
+        box([x, y - 0.03, 0.022], [w + 0.17, 0.065, 0.13], 0xFFE0AF)
+        box([x, y + h/2, 0.012], [0.074, h, 0.068], 0x956464)
+        box([x - 0.019, y + h/2, 0.051], [0.034, h, 0.015], 0xFFDB94)
+        box([x, y + h/2 - 0.04, 0.07], [0.09, 0.16, 0.04], 0xBD7940)
+    }
+
+    // A small screen-printed skyline on the blank right wall. The print is
+    // part of this wall finish and is omitted when the wall has an opening.
+    private static func printColor(x: Float, y: Float) -> Point? {
+        let dx = abs(x), dy = abs(y)
+        let tape = abs(dx - 0.51 + dy - 0.60) < 0.064 && abs(dx - dy + 0.09) < 0.21
+        if tape { return [255, 202, 71] }
+        guard dx < 0.53, dy < 0.63 else { return nil }
+        if dx > 0.49 || dy > 0.59 { return [246, 202, 165] }
+        if y < -0.39 + 0.11 * x { return [42, 63, 117] }
+        let column = floorf((x + 0.55) * 7)
+        if y < -0.18 + 0.15 * sin(11 * column) {
+            let lit = (x * 15).remainder(dividingBy: 1).magnitude < 0.24
+                && (y * 11).remainder(dividingBy: 1).magnitude < 0.24
+            return lit ? [244, 179, 110] : [51, 82, 162]
+        }
+        let a = x - 0.12, b = y - 0.24
+        if a*a + b*b < 0.033 { return [228, 70, 21] }
+        return cos(13 * atan2(b, a)) > 0 ? [253, 135, 47] : [255, 194, 80]
+    }
+
+    private mutating func paint(_ sample: (Float, Float) -> Point) {
+        for row in 0..<height {
+            for column in 0..<Self.width {
+                let rgb = sample(Float(column) / Float(Self.width-1), Float(row) / Float(height-1))
+                write(rgb, at: Self.width * (row + 1) + column)
+            }
+        }
+    }
+
+    private mutating func write(_ rgb: Point, at pixel: Int) {
+        for c in 0...2 { pixels[pixel * 4 + c] = UInt8(clamping: Int(rgb[c])) }
+    }
+
+    private mutating func quad(_ points: [Point]) {
+        let n = UInt32(vertices.count)
+        vertices += points
+        indices += [n, n+1, n+2, n, n+2, n+3]
+    }
+
+    private mutating func panel(_ a: Point, _ b: Point, _ c: Point, _ d: Point,
+                                from: SIMD2<Float>, to: SIMD2<Float>) {
+        quad([a,b,c,d])
+        let span = SIMD2<Float>(Float(Self.width - 1), Float(height - 1))
+        let l = from * span + [0.5, 1.5], r = to * span + [0.5, 1.5]
+        uv += [l, [l.x, r.y], r, [r.x, l.y]]
+    }
+
+    private enum MappedFace: Int { case top = 0, front = 2 }
+
+    private mutating func box(_ p: Point, _ size: Point, _ hex: Int, mapped: MappedFace? = nil) {
+        let x = Point(size.x/2, 0, 0), y = Point(0, size.y/2, 0), z = Point(0, 0, size.z/2)
+        let a = p-x-y-z, b = p+x-y-z, c = p+x-y+z, d = p-x-y+z
+        let e = p-x+y-z, f = p+x+y-z, g = p+x+y+z, h = p-x+y+z
+        let tint = Point(Float(hex >> 16), Float((hex >> 8) & 255), Float(hex & 255))
+        let base = light.windows.isEmpty ? tint * Point(0.47, 0.55, 0.82) : tint
+        let faces: [([Point], Float)] = [
+            ([e,h,g,f], 1.12), ([a,b,c,d], 0.42), ([d,c,g,h], 0.91),
+            ([b,a,e,f], 0.53), ([a,d,h,e], 0.61), ([c,b,f,g], 0.71)
+        ]
+        for (i, pair) in faces.enumerated() where i != mapped?.rawValue {
+            let (face, shade) = pair
+            let index = vertices.count / 4
+            write(base * shade, at: index)
+            quad(face)
+            uv += Array(repeating: [Float(index) + 0.5, 0.5], count: 4)
+        }
+    }
+
+    @MainActor private func model(_ name: String) throws -> Entity {
+        let width = Self.width
+        guard let data = CGDataProvider(data: Data(pixels) as CFData),
+              let image = CGImage(width: width, height: height + 1, bitsPerComponent: 8, bitsPerPixel: 32,
+                                  bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: .init(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                  provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { throw CocoaError(.coderInvalidValue) }
+        let texture = try TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .none))
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        material.color = .init(texture: .init(texture))
+        var mesh = MeshDescriptor(name: name)
+        mesh.positions = .init(vertices)
+        mesh.primitives = .triangles(indices)
+        mesh.textureCoordinates = .init(uv.map { SIMD2($0.x / Float(width), 1 - $0.y / Float(height + 1)) })
+        let model = ModelEntity(mesh: try .generate(from: [mesh]), materials: [material])
+        model.name = name
+        return model
+    }
+}

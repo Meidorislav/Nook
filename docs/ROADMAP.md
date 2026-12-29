@@ -1,6 +1,6 @@
 # Nook roadmap
 
-**Current stage — 1.** The native prototype runs on macOS. See [verification results](STAGE-1.md). The editable shell is next.
+**Current stage — 2.** The editable shell runs on macOS. See [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
 
 Use a focused branch and PR for each stage. Run the relevant checks, merge on GitHub with a merge commit and verify that the branch tip is part of main.
 
@@ -22,13 +22,16 @@ Use a focused branch and PR for each stage. Run the relevant checks, merge on Gi
 
 ## 2. Editable shell
 
-Build the floor, two walls, one window module, skyline and initial daylight. Introduce a versioned layout, the editor preview and undo. Use a simple movable object to test contact and scale. Prove the Blender export path with a calibrated fixture.
-
-**Check** — add a second window, move it across walls, reject overlap, remove both and undo. Check seams, light leaks, parallax, rain masks and collisions across the orbit. Save, relaunch and compare layouts. Test malformed data, unsupported versions and recovery.
+- [x] Build the floor, two walls with real openings, a movable frame, a layered skyline and initial daylight.
+- [x] Add a versioned layout, snapping, placement previews, undo, redo, automatic saves and recovery.
+- [x] Exercise the editor with six movable low-poly furniture groups and a window catalog entry.
+- [x] Add a second window, reject overlap, transfer between walls, remove both, undo and relaunch with a saved layout.
+- [x] Check lighting, seams, contact, parallax, a static rain mask and camera limits. Test invalid data and future schemas.
+- [x] Verify a calibrated [Blender export](FIXTURE.md) in RealityKit.
 
 ## 3. Furniture and editor
 
-Build the modern workstation and chair first, then bed, lamp, plant, poster and rug. Import each model into RealityKit. Add catalog placement, rotation, deletion, support relationships, multiple layouts and reset. Add optional decor in small groups.
+Refine the procedural furniture against the reference and compare imported Blender assets at the same scale. Add individual decor, a movable print, support relationships, multiple layouts and optional items in small groups. Preserve the existing group placement, rotation, deletion and reset controls.
 
 **Check** — duplicate the chair, move the desk with its accessories, delete and undo the group. Reject invalid support and overlap. Verify selection, persistence, material response and visual quality at panel size and maximum zoom.
 

@@ -57,7 +57,9 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .none
-        room.onPick = { [weak controls] in controls?.selection = $0 }
+        room.controls = controls
+        controls.refresh = { [weak room] in try room?.refresh($0) }
+        controls.highlight = { [weak room] in room?.highlight($0) }
         room.onFailure = { [weak controls] in controls?.problem = $0 }
         controls.applySize = { [weak self] in self?.reposition() }
         controls.applyRate = { [weak self] in
@@ -116,6 +118,7 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard controls.visible else { return }
         if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
         outsideMonitor = nil
+        room.cancelDrag()
         controls.visible = false
         syncRenderer()
         panel.orderOut(nil)
