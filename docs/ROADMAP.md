@@ -1,6 +1,6 @@
 # Nook roadmap
 
-**Current stage — 2.** The editable shell runs on macOS. See [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
+**Current stage — 3.** See [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
 
 Use a focused branch and PR for each stage. Run the relevant checks, merge on GitHub with a merge commit and verify that the branch tip is part of main.
 
@@ -31,9 +31,11 @@ Use a focused branch and PR for each stage. Run the relevant checks, merge on Gi
 
 ## 3. Furniture and editor
 
-Refine the procedural furniture against the reference and compare imported Blender assets at the same scale. Add individual decor, a movable print, support relationships, multiple layouts and optional items in small groups. Preserve the existing group placement, rotation, deletion and reset controls.
-
-**Check** — duplicate the chair, move the desk with its accessories, delete and undo the group. Reject invalid support and overlap. Verify selection, persistence, material response and visual quality at panel size and maximum zoom.
+- [x] Refine the workstation, bed, chair, lamps and plants against the morning reference.
+- [x] Compare three [Blender imports](DECOR.md) with the procedural furniture at panel size and maximum zoom.
+- [x] Separate the print, peripherals, lamps and bedding. Add support transfers, group dragging and fine positioning.
+- [x] Check duplicate chairs, nested moves, deletion, undo, invalid supports, wall conflicts and lamp response.
+- [x] Migrate original rooms, preserve backups and test switching, renaming, archiving and restoring layouts.
 
 ## 4. Lighting and materials
 

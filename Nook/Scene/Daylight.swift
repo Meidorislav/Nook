@@ -12,15 +12,15 @@ struct Daylight {
 
     init(_ layout: RoomLayout) {
         windows = layout.items.filter { $0.kind == .window }
-        furniture = layout.items.filter { $0.kind != .window }
+        furniture = layout.items.filter { !$0.kind.mounted && $0.parentID == nil }
         lamps = layout.items.compactMap { item in
-            let local: SIMD3<Float>
+            let height: Float
             switch item.kind {
-            case .desk: local = [-0.64, 1.31, -0.29]
-            case .nightstand: local = [0, 0.93, -0.08]
+            case .deskLamp: height = 0.54
+            case .bedsideLamp: height = 0.32
             default: return nil
             }
-            return item.position + simd_quatf(angle: item.angle, axis: [0, 1, 0]).act(local * item.kind.scale)
+            return layout.transform(item).position + [0, height * item.kind.scale, 0]
         }
     }
 

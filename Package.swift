@@ -5,7 +5,7 @@ let package = Package(
     name: "Nook",
     platforms: [.macOS(.v15)],
     targets: [
-        .executableTarget(name: "Nook", path: "Nook", exclude: ["Info.plist"]),
+        .executableTarget(name: "Nook", path: "Nook", exclude: ["Info.plist"], resources: [.process("Resources")]),
         .testTarget(name: "NookTests", dependencies: ["Nook"], path: "NookTests")
     ],
     swiftLanguageModes: [.v5]

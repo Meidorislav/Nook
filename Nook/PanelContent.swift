@@ -32,6 +32,9 @@ struct PanelContent: View {
                     }
                     .disabled(controls.readOnly)
                     icon("arrow.counterclockwise", "Reset view") { room.reset() }
+                    if controls.editing || controls.readOnly {
+                        icon("square.stack", "Layouts") { controls.dialog = .layouts }
+                    }
                     Spacer()
                     icon(controls.pinned ? "pin.fill" : "pin",
                          controls.pinned ? "Unpin window" : "Pin window") { controls.pinned.toggle() }
@@ -62,16 +65,103 @@ struct PanelContent: View {
             .frame(height: 40)
             .background(.regularMaterial)
         }
+        .disabled(controls.dialog != nil)
+        .overlay {
+            if controls.dialog != nil {
+                Color.black.opacity(0.18)
+                    .onTapGesture { controls.dialog = nil }
+                if controls.dialog == .layouts {
+                    LibraryView(library: controls.library, controls: controls) { controls.dialog = nil }
+                } else if let item = controls.selected {
+                    let count = controls.layout.subtree(item.id).count - 1
+                    VStack(spacing: 12) {
+                        Text(count == 1
+                             ? "Remove \(item.kind.title) and 1 attached item?"
+                             : "Remove \(item.kind.title) and \(count) attached items?")
+                            .fontWeight(.medium)
+                        Text("Undo restores the whole group.").foregroundStyle(.secondary)
+                        HStack {
+                            Button("Cancel") { controls.dialog = nil }
+                            Button("Remove group", role: .destructive) {
+                                controls.dialog = nil
+                                controls.remove()
+                            }
+                        }
+                    }
+                    .padding(18)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+        }
+        .onChange(of: controls.visible) {
+            if !controls.visible { controls.dialog = nil }
+        }
         .onChange(of: controls.side) { controls.applySize() }
         .onChange(of: controls.fps) { controls.applyRate() }
+    }
+
+    private func catalog(_ title: String, _ kinds: [ItemKind]) -> some View {
+        Menu(title) {
+            ForEach(kinds, id: \.self) { kind in
+                Button(kind.title) { controls.add(kind) }
+            }
+        }
+    }
+
+    private func name(_ item: RoomItem) -> String {
+        let peers = controls.layout.items.filter { $0.kind == item.kind }
+        if peers.count > 1, let index = peers.firstIndex(of: item) {
+            return "\(item.kind.title) \(index + 1)"
+        }
+        return item.kind.title
+    }
+
+    private func label(_ item: RoomItem) -> String {
+        if let parent = controls.layout.item(item.parentID) {
+            return name(item) + "  ·  " + name(parent)
+        }
+        if item.kind.mounted { return name(item) + "  ·  " + item.wall.rawValue.capitalized }
+        return name(item)
+    }
+
+    @ViewBuilder private func destinations(_ item: RoomItem) -> some View {
+        if let parent = controls.layout.item(item.parentID) {
+            Button("Select " + name(parent)) { controls.select(parent.id) }
+        }
+        if item.kind != .duvet && item.kind != .mattress {
+            Menu("Nudge") {
+                Button("Left") { controls.nudge(-1, 0) }
+                Button("Right") { controls.nudge(1, 0) }
+                Button(item.kind.mounted ? "Up" : "Back") { controls.nudge(0, -1) }
+                Button(item.kind.mounted ? "Down" : "Forward") { controls.nudge(0, 1) }
+            }
+        }
+        let subtree = controls.layout.subtree(item.id)
+        let targets = controls.layout.items.filter {
+            $0.id != item.parentID && !subtree.contains($0.id) && item.kind.fits(on: $0.kind)
+        }
+        if !targets.isEmpty || (item.parentID != nil && item.kind.floorItem) {
+            Menu("Move to") {
+                if item.parentID != nil && item.kind.floorItem {
+                    Button("Floor") { controls.transfer(to: nil) }
+                }
+                ForEach(targets) { target in
+                    Button(name(target)) { controls.transfer(to: target) }
+                }
+            }
+        }
     }
 
     private var editor: some View {
         HStack(spacing: 5) {
             Menu {
-                ForEach(ItemKind.allCases, id: \.self) { kind in
-                    Button(kind.title) { controls.add(kind) }
-                }
+                catalog("Furniture", [.desk, .nightstand, .chair, .plant, .bed, .rug])
+                catalog("Workstation", [.monitor, .tower, .deskLamp, .deskMat, .mouse, .keyboard])
+                catalog("Decor", [.mug, .books, .headphones, .succulent, .bedsideLamp])
+                catalog("Bedding", [.mattress, .pillow, .duvet])
+                Divider()
+                Button("Window") { controls.add(.window) }
+                Button("Poster") { controls.add(.poster) }
                 Divider()
                 Button("Restore starter room") { controls.restore() }
             } label: { Label("Add", systemImage: "plus") }
@@ -80,22 +170,40 @@ struct PanelContent: View {
             .accessibilityLabel("Add item")
             Spacer()
             Menu {
-                ForEach(Array(controls.layout.items.enumerated()), id: \.element.id) { index, item in
-                    Button("\(index + 1). \(item.kind.title)") { controls.select(item.id) }
+                if let selected = controls.selected {
+                    destinations(selected)
+                    Divider()
+                }
+                ForEach(controls.layout.items) { item in
+                    Button {
+                        controls.select(item.id)
+                        room.window?.makeFirstResponder(room)
+                    } label: {
+                        let name = label(item)
+                        if controls.selection == item.id {
+                            Label(name, systemImage: "checkmark")
+                        } else {
+                            Text(name)
+                        }
+                    }
                 }
             } label: {
                 Text(controls.selected?.kind.title ?? "Drag an item")
                     .lineLimit(1).fontWeight(.medium)
             }
             .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel("Select item")
+            .frame(maxWidth: 140)
+            .accessibilityLabel("Select or move item")
             Spacer()
-            let window = controls.selected?.kind == .window
+            let window = controls.selected?.kind.mounted == true
             Group {
                 icon(window ? "arrow.left.arrow.right" : "rotate.right",
-                     window ? "Move to other wall" : "Rotate 90 degrees") { controls.rotate() }
-                icon("trash", "Remove item") { controls.remove() }
+                     window ? "Move to other wall" : "Rotate item") { controls.rotate() }
+                icon("trash", "Remove item") {
+                    if let id = controls.selection, controls.layout.subtree(id).count > 1 {
+                        controls.dialog = .removeGroup
+                    } else { controls.remove() }
+                }
             }
             .disabled(controls.selected == nil)
             Divider().frame(height: 20)

@@ -1,8 +1,8 @@
 # Rendering Nook on macOS
 
-**Stage 2** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates the initial light maps when a layout changes. MetalKit controls frame pacing and gives us an explicit pause. Metal can process the resulting frame. This approach keeps the scene in RealityKit.
+**Stage 3** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates the initial light maps when a layout changes. MetalKit controls frame pacing and gives us an explicit pause. Metal can process the resulting frame. This approach keeps the scene in RealityKit.
 
-Stage 0 checks covered Apple’s documentation and the declarations in `RealityKit.swiftinterface`, `RealityFoundation.swiftinterface` and `MTKView.h` from the macOS 26.5 SDK. On the Mac running macOS 26.7.3, the active developer directory pointed to Command Line Tools. `xcrun` could locate neither `metal` nor `xctrace`. Full Xcode and Metal tools were installed for [Stage 1](STAGE-1.md). The [room captures](STAGE-2.md) and [USDZ calibration](FIXTURE.md) cover the initial scene and import path. Sustained profiling and production model comparisons remain open.
+Stage 0 checks covered Apple’s documentation and the declarations in `RealityKit.swiftinterface`, `RealityFoundation.swiftinterface` and `MTKView.h` from the macOS 26.5 SDK. On the Mac running macOS 26.7.3, the active developer directory pointed to Command Line Tools. `xcrun` could locate neither `metal` nor `xctrace`. Full Xcode and Metal tools were installed for [Stage 1](STAGE-1.md). The [room captures](STAGE-2.md) and [USDZ calibration](FIXTURE.md) cover the initial scene and import path. The [Stage 3 comparison](STAGE-3.md) shows the first production USDZ models in the native panel. Sustained profiling remains open.
 
 ## Matching the approved style
 

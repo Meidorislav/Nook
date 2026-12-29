@@ -6,11 +6,21 @@ struct LayoutTests {
     @Test func starterAndCatalogHaveValidPlacements() throws {
         let room = RoomLayout.starter
         try room.validate()
-        #expect(Set(room.items.map(\.kind)) == Set(ItemKind.allCases))
+        #expect(Set(room.items.map(\.kind)) == Set(ItemKind.allCases).subtracting([.headphones]))
         for kind in ItemKind.allCases {
-            let placed = try RoomLayout(items: []).adding(kind)
+            var base = RoomLayout(items: [])
+            if !kind.floorItem && !kind.mounted {
+                #expect(throws: LayoutError.support) { try base.adding(kind) }
+                if [.mattress, .pillow, .duvet].contains(kind) {
+                    base = try base.adding(.bed)
+                    if kind != .mattress { base = try base.adding(.mattress) }
+                } else {
+                    base = try base.adding(.desk)
+                }
+            }
+            let placed = try base.adding(kind)
             try placed.validate()
-            #expect(placed.items.map(\.kind) == [kind])
+            #expect(placed.items.last?.kind == kind)
         }
         let furnished = try room.adding(.chair)
         #expect(furnished.items.filter { $0.kind == .chair }.count == 2)
@@ -65,7 +75,9 @@ struct LayoutTests {
         let both = try history.current.adding(.window)
         try history.commit(both)
         #expect(both.items.last?.wall == .right)
-        #expect(both.items.last?.offset == 0.53)
+        // The mounted print keeps its place beside the second window.
+        #expect(both.items.last?.offset == -0.75)
+        #expect(both.items.dropLast().contains { $0.kind == .poster })
         #expect(throws: LayoutError.noSpace) { try both.adding(.window) }
         var moved = both
         moved.items[moved.items.count - 1].wall = .left
@@ -137,7 +149,7 @@ struct LayoutTests {
             let json = String(decoding: try Data(contentsOf: primary), as: UTF8.self)
             let unknown = json.replacingOccurrences(of: "\"desk\"", with: "\"hammock\"")
             for (record, error) in [
-                (#"{"version":2,"newFormat":[]}"#, LayoutError.unsupportedVersion(2)),
+                (#"{"version":3,"newFormat":[]}"#, LayoutError.unsupportedVersion(3)),
                 (unknown, LayoutError.missingItem("hammock"))
             ] {
                 let bytes = Data(record.utf8)

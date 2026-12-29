@@ -2,9 +2,9 @@
 
 A small 3D programmer’s apartment for the macOS menu bar, built with AppKit, SwiftUI, RealityKit and MetalKit.
 
-**Stage 2 · Editable room.** Arrange the furniture and windows in a sunny Tokyo apartment. The room uses original 3D meshes, a layered skyline and lighting that updates with the layout.
+**Stage 3 · Furniture and decor.** Arrange a sunny Tokyo apartment, down to the book on the desk. Move individual objects or carry the whole workstation across the room. Keep different arrangements as named layouts.
 
-<img src="docs/screenshots/stage-2.png" width="480" alt="The Nook panel showing morning light, a Tokyo skyline, a modern workstation and a low bed">
+<img src="docs/screenshots/stage-3.png" width="480" alt="The Nook panel showing morning light, a Tokyo skyline, a modern workstation and a low bed">
 
 ## Run on macOS
 
@@ -25,11 +25,14 @@ open .build/xcode/Build/Products/Release/Nook.app --args --show
 
 Click the pencil, then drag an object or pick it from the center menu. Drag empty space to orbit. The outline turns red when a placement is invalid. Press Escape during a drag to cancel.
 
-- Use **Add** to place a desk, chair, plant, bed, nightstand, rug or window. A desk moves with its PC and accessories. The bedside lamp moves with its cabinet.
-- Rotate furniture in quarter turns. Drag a window horizontally or vertically, drag across the corner or use the two arrows to switch walls. Each wall fits one frame. Removing the last window leaves the room lit by ambient and local light.
-- Use the trash button to remove a selection. Undo and redo work within the current session. **Add → Restore starter room** can also be undone. Click the checkmark to leave Edit.
+- Choose **Add** for furniture, workstation parts, decor, bedding, windows and posters. Select a surface first to try placing an item there. Select a book before adding another to stack them.
+- Drag an item to a compatible surface or choose **Move to** from the center menu. Use **Nudge** or the arrow keys for fine adjustments. Attached items move in 1 cm steps along their support. Floor and wall items move in 5 cm steps.
+- Drag a desk to carry its contents. Hold **Option** while starting a drag on any accessory to move its entire group. Move the desk mat alone to carry just the objects on it.
+- Rotate furniture in quarter turns. Mattresses and duvets snap to matching supports and turn in half turns when clear. Move a window or poster along the wall, drag across the corner or use the two arrows to switch walls. Each wall fits one window.
+- Use the trash button to remove a selection. Confirm group removal when other items depend on it. Undo restores the whole group. **Add → Restore starter room** can also be undone. Click the checkmark to leave Edit.
+- Click the stack icon in Edit to duplicate, rename or switch layouts. Inactive copies can move to Trash and be restored. Switching layouts clears the undo history.
 
-Changes save immediately to `~/Library/Application Support/Nook/room.json` with a backup alongside it. If loading fails and no compatible recovery is possible, Nook shows the starter room with editing disabled.
+Nook saves the original layout to `~/Library/Application Support/Nook/room.json` and keeps copies in `Layouts/` beside it. Each layout has its own backup. Existing rooms gain editable accessories on load. The first saved edit backs up the old file. Add the book, succulent or headphones from **Add → Decor** in an existing room.
 
 ## Tests
 
@@ -40,7 +43,7 @@ xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Debug \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode test
 ```
 
-For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 2 results](docs/STAGE-2.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
+For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 3 results](docs/STAGE-3.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
 
 ## Concept art
 
@@ -57,7 +60,7 @@ These images illustrate the intended complete room and menu bar interface.
 - [Product specification](docs/SPEC.md) and [roadmap](docs/ROADMAP.md)
 - [App architecture and editable rooms](docs/ARCHITECTURE.md)
 - [RealityKit and Metal feasibility](docs/RENDERING.md)
-- [Blender and USDZ quality checks](docs/ASSETS.md)
+- [Blender and USDZ quality checks](docs/ASSETS.md) and [desk accessories](docs/DECOR.md)
 - [macOS integrations and weather](docs/PLATFORM.md)
 - [ImageGen prompts](Assets/References/PROMPTS.md)
 

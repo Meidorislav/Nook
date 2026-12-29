@@ -1,6 +1,6 @@
 # Nook architecture
 
-Stage 2 implements a native Swift app, a test target and an editable room. The sections below also describe the planned extensions for independent attachments and named layouts. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Stage 3 implements a native Swift app, independent attachments and named layouts. The design below also covers future environment and pet services. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -15,11 +15,13 @@ Stage 2 implements a native Swift app, a test target and an editable room. The s
 
 Use the main actor for AppKit, scene mutation and presentation. Use cancellable Swift concurrency tasks for I/O and an actor for cache writes. Decode data away from the render loop. Ignore results for a previous room, city or presentation generation. Load USDZ asynchronously and share mesh and material resources. Keep per-instance switches independent.
 
-## Stage 2 implementation
+## Stage 3 implementation
 
-`Controls` owns the current `LayoutHistory`, selection and save status. `RoomView` converts pointer motion into support-plane deltas with `OrbitCamera`. During a drag, only the furniture transform and placement outline change. The wall opening changes on release. The editor validates each proposed document and prepares the render resources before committing the history entry. `LayoutStore` then writes the previous known good document and the new state atomically to separate files.
+`Controls` owns the current history, selection and save status. Schema 2 stores a flat array of instances. Each child records its parent's UUID, local X/Z coordinates in meters and a relative quarter turn. `RoomLayout.pose(of:)` resolves the chain for rendering, hit testing, contact lighting and placement. A tower attached to a desk occupies the bay below the work surface. Wall items use wall, horizontal offset and bottom height.
 
-`RoomScene` shares mesh resources between duplicate items. It updates floor contacts for every change, reuses wall surfaces until a lamp or window moves and updates panorama UVs on camera changes. Schema 1 uses a fixed shell and a single document. Unsupported versions and unknown item kinds prevent editing. The file stays intact. The desk and lamp groups currently have fixed attachments.
+`RoomView` projects the pointer onto eligible supports, excluding the moving subtree. Option selects the root. The preview moves the subtree together. Windows show a placement outline until release. Validation checks parent chains, footprints, wall clearance and height. The renderer prepares new resources before the editor commits a change. `RoomScene` shares prototypes for repeated items, regenerates surface contacts and reuses walls while lamps and windows stay fixed. The three small [USDZ models](DECOR.md) load synchronously on first use.
+
+`LayoutStore` upgrades schema 1 in memory. The first save backs up the original bytes. Unknown kinds and future versions block editing. `RoomLibrary` indexes copies by UUID in `Layouts/index.json` and keeps the selected ID in preferences. Archiving changes the index and preserves both room files. The original and active layouts cannot be archived. Switching requires a successful load and render before replacing the history.
 
 ## Editing is part of the room model
 
@@ -60,4 +62,4 @@ Use a pure simulation clock with real, fixed and accelerated modes. Resolve sunr
 
 ## Prototype findings
 
-The [native prototype](STAGE-1.md) validates panel lifecycle, orthographic rendering and picking on Apple silicon. The [editable shell](STAGE-2.md) validates wall cutouts, furniture placement and local recovery. The [gauge](FIXTURE.md) checks scale and handedness for future model imports. Keep the option of a dedicated Metal renderer open for discussion if real captures or profiling show a material shortfall. No engine change or visible quality reduction is implicit in this proposal.
+The [native prototype](STAGE-1.md) validates panel lifecycle, orthographic rendering and picking on Apple silicon. The [editable shell](STAGE-2.md) validates wall cutouts, furniture placement and local recovery. The [gauge](FIXTURE.md) checks scale and handedness. [Stage 3](STAGE-3.md) shows the imported accessories alongside the procedural models. Keep the option of a dedicated Metal renderer open for discussion if real captures or profiling show a material shortfall. No engine change or visible quality reduction is implicit in this proposal.
