@@ -14,8 +14,8 @@ struct PanelContent: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                LinearGradient(colors: controls.lighting.backdrop,
-                               startPoint: .topTrailing, endPoint: .bottomLeading)
+                SkyReadout(environment: controls.environment, weather: controls.environment.weather,
+                           visible: controls.visible) { _, sky in sky.gradient }
                 CanvasView(room: room)
                 if let problem = controls.problem {
                     ContentUnavailableView("Cannot display room", systemImage: "cube",
@@ -36,15 +36,21 @@ struct PanelContent: View {
                     }
                     Spacer()
                     Menu {
-                        Picker("Lighting", selection: Binding(get: { controls.lighting },
-                                                              set: { controls.setLighting($0) })) {
-                            ForEach(LightingPreset.allCases, id: \.self) { preset in
-                                Label(preset.title, systemImage: preset.symbol).tag(preset)
+                        Button("Time & weather…") { controls.dialog = .environment }
+                        Button("Live time & automatic weather") {
+                            controls.environment.clock.mode = .live
+                            controls.environment.clock.preset = nil
+                            controls.environment.clock.override = nil
+                            controls.environment.clock.windy = false
+                        }
+                        Divider()
+                        ForEach(LightingPreset.allCases, id: \.self) { preset in
+                            Button { controls.setLighting(preset) } label: {
+                                Label(preset.title, systemImage: preset.symbol)
                             }
                         }
-                        .pickerStyle(.inline)
                     } label: {
-                        Image(systemName: controls.lighting.symbol)
+                        Image(systemName: "sun.horizon.fill")
                             .font(.system(size: 15, weight: .medium))
                     }
                     .menuStyle(.borderlessButton)
@@ -54,7 +60,7 @@ struct PanelContent: View {
                     .background(.regularMaterial, in: Circle())
                     .contentShape(Circle())
                     .accessibilityLabel("Lighting")
-                    .help("Lighting · " + controls.lighting.title)
+                    .help("Time & weather")
                     icon(controls.pinned ? "pin.fill" : "pin",
                          controls.pinned ? "Unpin window" : "Pin window") { controls.pinned.toggle() }
                 }
@@ -89,7 +95,11 @@ struct PanelContent: View {
             if controls.dialog != nil {
                 Color.black.opacity(0.18)
                     .onTapGesture { controls.dialog = nil }
-                if controls.dialog == .layouts {
+                if controls.dialog == .environment {
+                    EnvironmentView(environment: controls.environment, weather: controls.environment.weather) {
+                        controls.dialog = nil
+                    }
+                } else if controls.dialog == .layouts {
                     LibraryView(library: controls.library, controls: controls) { controls.dialog = nil }
                 } else if let item = controls.selected {
                     let count = controls.layout.subtree(item.id).count - 1
@@ -235,9 +245,43 @@ struct PanelContent: View {
 
     private var footer: some View {
         HStack {
-            Label(controls.selected?.kind.title ?? "Nook", systemImage: "cube")
+            let environment = controls.environment
+            let weather = environment.weather
+            SkyReadout(environment: environment, weather: weather, visible: controls.visible) { date, sky in
+                Button {
+                    controls.dialog = .environment
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: sky.symbol)
+                        if let item = controls.selected {
+                            Text(item.kind.title).lineLimit(1)
+                        } else if let reading = weather.reading, environment.clock.override == nil {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("\(Int(reading.temperature.rounded())) °C · \(sky.weather.title)")
+                                Text(weather.status == nil ? "Open-Meteo" : "Open-Meteo · Cached")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text(sky.weather.title)
+                        }
+                        Spacer()
+                    }
+                    .overlay {
+                        HStack(spacing: 4) {
+                            if environment.clock.mode != .live {
+                                Image(systemName: environment.clock.mode == .demo ? "forward.fill" : "clock")
+                                    .font(.caption)
+                            }
+                            Text(date, style: .time).monospacedDigit()
+                        }
+                        .offset(x: 12)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 .font(.system(size: 13, weight: .medium))
-            Spacer()
+                .help("Time & weather")
+            }
             Menu {
                 Picker("Panel size", selection: $controls.side) {
                     ForEach([400, 480, 560], id: \.self) { side in
@@ -258,14 +302,6 @@ struct PanelContent: View {
             .fixedSize()
             .accessibilityLabel("Display settings")
             .help("Display settings")
-        }
-        .overlay {
-            if controls.visible {
-                TimelineView(.everyMinute) { context in
-                    Text(context.date, style: .time)
-                        .monospacedDigit().fontWeight(.medium)
-                }
-            }
         }
     }
 

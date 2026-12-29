@@ -80,4 +80,73 @@ struct CityTests {
             }
         }
     }
+
+    @Test func animationReplacesTheStaticLayersInsideEachMovableOpening() async throws {
+        await CitySurface.preparation.value
+        let a = try City(preset: .rainyNight)
+        let b = try City(preset: .rainyNight)
+        a.animate(.preset(.rainyNight), time: 0)
+        #expect(a.root.children.count == 1)
+        #expect(b.root.children.count == 4)
+        let pane = try #require(a.root.children.first)
+        a.update(azimuth: 1.27, elevation: 0.91)
+        a.animate(.preset(.sunset), time: 0)
+        #expect(a.root.children.first === pane)
+        let bounds = a.root.visualBounds(relativeTo: a.root)
+        #expect(abs(bounds.extents.x - ItemKind.window.width) < 0.001)
+        #expect(abs(bounds.extents.y - ItemKind.window.height) < 0.001)
+        #expect(bounds.extents.z < 0.001)
+    }
+
+    @Test func metalSkyReactsToTimeWeatherEventsAndCamera() async throws {
+        await CitySurface.preparation.value
+        let pipeline = try #require(CitySurface.ready).get()
+        let mesh = MeshResource.generatePlane(width: ItemKind.window.width, height: ItemKind.window.height)
+        let surface = try CitySurface(mesh: mesh, pipeline: pipeline)
+        let queue = pipeline.queue
+        typealias Pixel = SIMD4<UInt8>
+
+        // Read a rendered pane on the same queue, after the compute pass.
+        func render(_ sky: Atmosphere, _ time: Double = 4, side: Float = -1) throws -> [Pixel] {
+            #expect(surface.draw(sky, time: time, view: [side * .pi / 4, 0.48]))
+            let image = surface.texture.read()
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: image.pixelFormat,
+                width: image.width, height: image.height, mipmapped: false)
+            descriptor.storageMode = .shared
+            let output = try #require(queue.device.makeTexture(descriptor: descriptor))
+            let commands = try #require(queue.makeCommandBuffer())
+            let blit = try #require(commands.makeBlitCommandEncoder())
+            blit.copy(from: image, to: output)
+            blit.endEncoding()
+            commands.commit()
+            commands.waitUntilCompleted()
+            try #require(commands.status == .completed)
+            var pixels = [Pixel](repeating: .zero, count: image.width * image.height)
+            output.getBytes(&pixels, bytesPerRow: image.width * 4,
+                            from: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0)
+            return pixels
+        }
+
+        let night = Atmosphere.preset(.rainyNight)
+        let rain = try render(night)
+        #expect(rain.allSatisfy { $0.w == 255 })
+        #expect(try render(night, 5) != rain)
+        #expect(try render(night) == rain)
+        #expect(try render(night, side: 1) != rain)
+
+        let clear = try render(Atmosphere())
+        let dawn = try render(Atmosphere(day: 0, gold: 1))
+        #expect(try render(.preset(.sunset)) != dawn)
+        #expect(try render(Atmosphere(noon: 1)) != clear)
+        let flash = Atmosphere(weather: .storm, cloud: 1, flash: 0.7)
+        #expect(try render(flash) != render(Atmosphere(weather: .storm, cloud: 1)))
+        for weather in WeatherKind.allCases where weather != .clear {
+            let frame = try render(Atmosphere(weather: weather, cloud: weather.cover))
+            #expect(frame != clear)
+        }
+        for event in SkyEvent.allCases where event != .monitor {
+            let frame = try render(Atmosphere(event: event, eventProgress: 0.5))
+            #expect(frame != clear)
+        }
+    }
 }

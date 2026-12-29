@@ -2,7 +2,8 @@ import SwiftUI
 
 @MainActor
 final class Controls: ObservableObject {
-    enum Dialog { case layouts, removeGroup }
+    enum Dialog { case layouts, removeGroup, environment }
+    let environment = RoomEnvironment()
     @Published var dialog: Dialog?
     @Published private(set) var lighting: LightingPreset = .morning
     @Published var pinned = false
@@ -50,7 +51,8 @@ final class Controls: ObservableObject {
     var selected: RoomItem? { layout.items.first { $0.id == selection } }
 
     func setLighting(_ preset: LightingPreset) {
-        guard preset != lighting else { return }
+        let priorClock = environment.clock
+        environment.clock.select(preset)
         let previous = lighting
         lighting = preset
         do {
@@ -59,6 +61,7 @@ final class Controls: ObservableObject {
             highlight(editing ? selected : nil)
         } catch {
             lighting = previous
+            environment.clock = priorClock
             feedback = error.localizedDescription
         }
     }

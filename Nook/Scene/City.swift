@@ -3,8 +3,8 @@ import CoreGraphics
 import Foundation
 import RealityKit
 
-/// Three aperture-sized planes. Only the UVs move, so the panorama never
-/// extends around the edge of a cutaway wall. Both walls share one texture set.
+/// Each wall has its own aperture and parallax. The static layers are also
+/// the fallback when the optional animated Metal surface is unavailable.
 @MainActor
 final class City {
     let root = Entity()
@@ -22,6 +22,9 @@ final class City {
     let preset: LightingPreset
     private var layers: [(model: ModelEntity, rate: Float)] = []
     private var rain: ModelEntity?
+    private var view = SIMD2<Float>(-.pi / 4, 0.48)
+    private var animated: CitySurface?
+    private var unavailable = false
 
     init(preset: LightingPreset = .morning) throws {
         self.preset = preset
@@ -41,6 +44,8 @@ final class City {
     /// The orbit stays inside the corner. Negative angles face the left wall,
     /// positive ones the right. The closer power lines travel furthest.
     func update(azimuth: Float, elevation: Float) {
+        view = [azimuth, elevation]
+        guard animated == nil else { return }
         let left = azimuth < 0
         let pan = azimuth - (left ? -.pi / 4 : .pi / 4)
         let tilt = elevation - 0.48
@@ -56,8 +61,48 @@ final class City {
         }
     }
 
+    /// The room drives updates. Pausing it also stops precipitation and traffic.
+    func animate(_ sky: Atmosphere, time: TimeInterval, acrossCorner: Bool = false) {
+        var sky = sky
+        if acrossCorner {
+            // Moving silhouettes cross from the left wall to the right.
+            // A local burst or meteor belongs to only one part of the sky.
+            let left = view.x < 0
+            switch sky.event {
+            case .birds, .airplane, .train:
+                sky.eventProgress = sky.eventProgress * 2 - (left ? 0 : 1)
+                if !(0...1).contains(sky.eventProgress) { sky.event = nil }
+            case .fireworks where !left, .shootingStar where left:
+                sky.event = nil
+            default: break
+            }
+        }
+        if let animated {
+            animated.draw(sky, time: time, view: view)
+            return
+        }
+        if !unavailable, let ready = CitySurface.ready {
+            do {
+                let surface = try CitySurface(mesh: Self.pane, pipeline: ready.get())
+                guard surface.draw(sky, time: time, view: view) else { return }
+                for (layer, _) in layers { layer.removeFromParent() }
+                rain?.removeFromParent()
+                root.addChild(surface.model)
+                animated = surface
+                layers.removeAll()
+                rain = nil
+                return
+            } catch {
+                unavailable = true
+            }
+        }
+        _ = CitySurface.preparation
+        try? setRainPreview([.rain, .downpour, .storm].contains(sky.weather))
+    }
+
     /// Static rain lives on the glass and stays fixed when the skyline moves.
     func setRainPreview(_ visible: Bool) throws {
+        guard animated == nil else { return }
         guard visible else {
             rain?.removeFromParent()
             return
@@ -76,7 +121,7 @@ final class City {
     }
 }
 
-private struct Panorama {
+struct Panorama {
     /// Horizontal parallax in texture pixels per radian.
     enum Layer: Float {
         case sky = 34, rooftops = 69, wires = 116, rain = 0
@@ -90,7 +135,7 @@ private struct Panorama {
         return try TextureResource(image: image, options: .init(semantic: .color))
     }
 
-    private static func draw(_ layer: Layer, preset: LightingPreset) throws -> CGImage {
+    static func draw(_ layer: Layer, preset: LightingPreset, live: Bool = false) throws -> CGImage {
         guard let context = CGContext(data: nil, width: layer == .rain ? 450 : 1200,
                                       height: layer == .rain ? 266 : 360, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -98,7 +143,9 @@ private struct Panorama {
         else { throw CocoaError(.coderInvalidValue) }
         let scene = Panorama(canvas: context, preset: preset)
         switch layer {
-        case .sky: scene.sky()
+        case .sky:
+            if !live { scene.sky() }
+            scene.skyline()
         case .rooftops: scene.rooftops()
         case .wires: scene.wires()
         case .rain: scene.rain()
@@ -220,6 +267,9 @@ private struct Panorama {
             canvas.setFillColor(color(0xFFFF3F))
             canvas.fillEllipse(in: CGRect(x: 763, y: 135, width: 56, height: 56))
         }
+    }
+
+    private func skyline() {
         for i in 0..<38 {
             let x = CGFloat(i * 32)
             let h = CGFloat(103 + (i * 43) % 46)

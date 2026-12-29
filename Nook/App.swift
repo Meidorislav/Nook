@@ -108,7 +108,8 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func dismissIfTransient(at point: NSPoint) {
-        guard controls.visible, !controls.pinned else { return }
+        // The system location prompt can take focus before returning a fix.
+        guard controls.visible, !controls.pinned, !controls.environment.weather.locating else { return }
         // The status button owns its own mouse-up toggle.
         if item.button?.window?.frame.contains(point) == true { return }
         hide()
