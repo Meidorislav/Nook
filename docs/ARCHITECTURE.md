@@ -1,6 +1,6 @@
 # Nook architecture
 
-Stage 3 implements a native Swift app, independent attachments and named layouts. The design below also covers future environment and pet services. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Stage 4 adds lighting presets to the native Swift app with independent attachments and named layouts. The design below also covers future environment and pet services. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -15,13 +15,19 @@ Stage 3 implements a native Swift app, independent attachments and named layouts
 
 Use the main actor for AppKit, scene mutation and presentation. Use cancellable Swift concurrency tasks for I/O and an actor for cache writes. Decode data away from the render loop. Ignore results for a previous room, city or presentation generation. Load USDZ asynchronously and share mesh and material resources. Keep per-instance switches independent.
 
-## Stage 3 implementation
+## Rooms and editing
 
 `Controls` owns the current history, selection and save status. Schema 2 stores a flat array of instances. Each child records its parent's UUID, local X/Z coordinates in meters and a relative quarter turn. `RoomLayout.pose(of:)` resolves the chain for rendering, hit testing, contact lighting and placement. A tower attached to a desk occupies the bay below the work surface. Wall items use wall, horizontal offset and bottom height.
 
-`RoomView` projects the pointer onto eligible supports, excluding the moving subtree. Option selects the root. The preview moves the subtree together. Windows show a placement outline until release. Validation checks parent chains, footprints, wall clearance and height. The renderer prepares new resources before the editor commits a change. `RoomScene` shares prototypes for repeated items, regenerates surface contacts and reuses walls while lamps and windows stay fixed. The three small [USDZ models](DECOR.md) load synchronously on first use.
+`RoomView` projects the pointer onto eligible supports, excluding the moving subtree. Option selects the root. The preview moves the subtree together. Windows show a placement outline until release. Validation checks parent chains, footprints, wall clearance and height. The renderer prepares new resources before the editor commits a change. `RoomScene` caches source geometry and generates instance-specific shading. Walls can be reused when no sun is casting and all local and exterior sources are unchanged. The three small [USDZ models](DECOR.md) load synchronously on first use.
 
 `LayoutStore` upgrades schema 1 in memory. The first save backs up the original bytes. Unknown kinds and future versions block editing. `RoomLibrary` indexes copies by UUID in `Layouts/index.json` and keeps the selected ID in preferences. Archiving changes the index and preserves both room files. The original and active layouts cannot be archived. Switching requires a successful load and render before replacing the history.
+
+## Lighting lifetime
+
+The lighting picker is a session preference. Changing it rebuilds the scene with the current layout, preserves selection and leaves the document and its history untouched. A failed refresh restores the previous preset. The sleeping cat is an ordinary movable item in schema 2. Existing rooms keep their saved contents.
+
+[Window projections](../Nook/Scene/WindowShadow.swift) and [surface lighting](../Nook/Scene/SurfaceLight.swift) use the same poses as the editor. Only a committed change rebuilds the lighting. During a drag, the preview carries the previous surface colors. The camera changes city parallax independently. [Rendering notes](RENDERING.md) cover the final GPU pass.
 
 ## Editing is part of the room model
 

@@ -1,6 +1,6 @@
 # Nook roadmap
 
-**Current stage — 3.** See [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
+**Current stage — 4.** See [lighting comparisons](STAGE-4.md), [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
 
 Use a focused branch and PR for each stage. Run the relevant checks, merge on GitHub with a merge commit and verify that the branch tip is part of main.
 
@@ -39,9 +39,11 @@ Use a focused branch and PR for each stage. Run the relevant checks, merge on Gi
 
 ## 4. Lighting and materials
 
-Match the three reference frames with fixed time presets and a static cat pose. Test filtered materials, sun masks, shadows, local lighting, sky fill, rain glass, antialiasing and subtle bloom. Evaluate depth-dependent effects separately.
-
-**Check** — compare real captures side by side with the references. Repeat with rearranged furniture and windows. Measure each effect's cost. Discuss alternative rendering if fidelity or performance falls short.
+- [x] Compare fixed morning, sunset and rainy night presets with the three references and a sleeping cat pose.
+- [x] Build shadows from movable geometry, window masks, contact shading and local light pools.
+- [x] Filter the materials and city layers, add rain on the glass and retain 4× MSAA.
+- [x] Check Metal bloom, alpha coverage, GPU cost and public depth output availability.
+- [x] Exercise a moved desk, two windows, a single right opening, no windows and removed lamps. Record [captures and timings](STAGE-4.md).
 
 ## 5. Living environment
 
