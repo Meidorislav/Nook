@@ -1,6 +1,6 @@
 # Nook architecture
 
-Stage 4 adds lighting presets to the native Swift app with independent attachments and named layouts. The design below also covers future environment and pet services. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Stage 5 connects a live environment to independently editable rooms. The design below also covers future pet and system services. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -64,7 +64,11 @@ A borderless NSPanel hosts the SwiftUI overlay and an MTKView. The first renderi
 - **Visible.** Evaluate time and weather, then apply enabled system responses and explicit user overrides. Advance the pet and animations with bounded frame deltas. Update only changed entities. Present at the selected cadence. While editing, reserve scene input for placement and pause autonomous pet movement.
 - **Hide, occlusion or sleep.** Pause the view, stop manual draws, animation, audio and polling. Cancel redundant requests. Drain in-flight work. Retain reusable resources within the memory target. Reopening derives current state directly without replaying missed frames or random events.
 
-Use a pure simulation clock with real, fixed and accelerated modes. Resolve sunrise and sunset for the selected location's date. Derive lighting from continuous curves, then weather modifiers. An explicit lamp switch wins over automatic lighting. The camera, layout validator, weather mapping and pet state machine must be testable without a GPU. [Platform notes](PLATFORM.md) describe privacy and fallback behavior.
+`RoomEnvironment` owns the session clock and `WeatherService`. `SkyClock` uses civil time or maps elapsed seconds into the selected local day, including 23- and 25-hour days. `Atmosphere` evaluates light, weather and rare events without a renderer. The display link advances a separate visible-time counter for ambient animation. Visibility changes also cancel pending lookups, refresh timers and background light bakes. A new layout replaces all motion bindings together.
+
+The weather service stores up to eight rounded-coordinate readings in preferences. Selection never reuses a different location's forecast. With no solar events for the date, Nook falls back to local 06:00 and 18:00. `Go offline` removes the entire preference. See [Stage 5](STAGE-5.md) for lifecycle and offline checks.
+
+For future individual light controls, use the same simulation clock. Resolve sunrise and sunset for the selected location's date. Derive lighting from continuous curves, then weather modifiers. An explicit lamp switch wins over automatic lighting. The camera, layout validator, weather mapping and pet state machine must be testable without a GPU. [Platform notes](PLATFORM.md) describe privacy and fallback behavior.
 
 ## Prototype findings
 

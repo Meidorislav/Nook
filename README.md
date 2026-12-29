@@ -2,11 +2,11 @@
 
 A small 3D programmer’s apartment for the macOS menu bar, built with AppKit, SwiftUI, RealityKit and MetalKit.
 
-**Stage 4 · Lighting and materials.** Watch warm sunlight cross the floor, then switch to a rainy city at night. Move the desk, lamps or windows to see the light change. Save different arrangements as named layouts.
+**Stage 5 · Living environment.** Follow the daylight in your city or watch a day pass in four minutes. Clouds drift over the skyline, raindrops slide down the glass and steam curls over a cup of coffee. Move the window to bring the light and city view to another wall.
 
 | Morning | Sunset | Rainy night |
 | --- | --- | --- |
-| ![Sunlit room with a sleeping tabby](docs/screenshots/stage-4-morning.png) | ![Golden light on the right wall](docs/screenshots/stage-4-sunset.png) | ![Warm desk lamp and neon city through rain](docs/screenshots/stage-4-rainy-night.png) |
+| ![Sunlit room with a sleeping tabby](docs/screenshots/stage-5-morning.png) | ![Golden light on the right wall](docs/screenshots/stage-5-sunset.png) | ![Warm desk lamp and neon city through rain](docs/screenshots/stage-5-rainy-night.png) |
 
 ## Run on macOS
 
@@ -21,8 +21,16 @@ open .build/xcode/Build/Products/Release/Nook.app --args --show
 
 - Click the house in the menu bar to show or hide Nook. Right-click for Pin Window and Quit. An unpinned panel closes when you click outside it.
 - Drag to orbit and pinch to zoom. Double-click empty space or use the reset button to restore the camera. Click an object to see its name in the footer.
-- Click the lighting icon beside the pin to choose **Morning**, **Sunset** or **Rainy night**. The lighting stays in effect across layouts until quit. The presets and rain are static.
+- Use the sun icon beside the pin for **Morning**, **Sunset** and **Rainy night**. Choose **Live time & automatic weather** to clear these overrides.
 - Use the gear for 400, 480 or 560 pt panels and 30 or 60 fps. Display choices last until quit.
+
+## Time and weather
+
+Click the weather or clock along the bottom edge. Choose **Live** to follow the clock, **Fixed** to scrub through a day or **Demo ×360** to speed up time. Weather can follow the selected city or stay on any of eight conditions. Strong wind works independently. Storm lighting is opt-in. Pause room and city motion to keep the view still while the clock runs.
+
+Nook starts offline with local time and daylight from 06:00 to 18:00. Choose **Connect local weather** to search for a city or request one location fix. Search sends only submitted queries. Weather requests send coordinates rounded to 0.01°. Nook uses the city's time zone, sunrise and sunset when available. It keeps recent readings locally, refreshes about every 30 minutes while visible and shows the age of stale data in settings. Choose **Go offline** to forget the location and cache. Time and weather overrides last until quit.
+
+Weather scenes interpret data from [Open-Meteo](https://open-meteo.com/). City names come from [GeoNames](https://www.geonames.org/). See [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and the [service and privacy notes](docs/PLATFORM.md#location-weather-and-daylight).
 
 ## Edit the room
 
@@ -47,7 +55,7 @@ xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Debug \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode test
 ```
 
-For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 4 results](docs/STAGE-4.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
+For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 5 results](docs/STAGE-5.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
 
 ## Concept art
 

@@ -1,8 +1,16 @@
 # Rendering Nook on macOS
 
-**Stage 4** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates light maps when the layout or lighting preset changes. MetalKit controls frame pacing and gives us an explicit pause. Metal filters and composites the resulting frame before SwiftUI adds the controls.
+**Stage 5** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates light maps when the layout or daylight changes. MetalKit controls frame pacing and gives us an explicit pause. Metal filters and composites the resulting frame before SwiftUI adds the controls.
 
 Stage 0 checks covered Apple’s documentation and the declarations in `RealityKit.swiftinterface`, `RealityFoundation.swiftinterface` and `MTKView.h` from the macOS 26.5 SDK. On the Mac running macOS 26.7.3, the active developer directory pointed to Command Line Tools. `xcrun` could locate neither `metal` nor `xctrace`. Full Xcode and Metal tools were installed for [Stage 1](STAGE-1.md). The [room captures](STAGE-2.md) and [USDZ calibration](FIXTURE.md) cover the initial scene and import path. The [Stage 3 comparison](STAGE-3.md) shows the first production USDZ models in the native panel. Sustained profiling remains open.
+
+## Stage 5 implementation
+
+[Relighting](../Nook/Scene/Relighting.swift) captures caster geometry, owner indices and immutable atlas inputs for one layout. When light weights, sun direction or weather change enough to affect the material, one background task renders fresh pixels. The main actor replaces the contents of existing RealityKit textures. Leaves and fan blades share their parent atlas. The room keeps its current lighting while the next set is in flight. Updates start at least 130 ms apart. Camera motion, traffic and raindrops never trigger a bake.
+
+[CitySurface](../Nook/Scene/CitySurface.swift) shares a mipmapped skyline atlas and pipeline across the room. Each opening owns a 450 × 266 Metal texture. The kernel composites three depths with separate parallax, two cloud bands, changing lights, events and precipitation. Rain refracts only city samples. The pane stays behind its wall opening. The initial static panorama remains available during asynchronous setup and on failure.
+
+[RoomMotion](../Nook/Scene/RoomMotion.swift) uses local pivots on the resolved model instances. Leaves sway above the soil, rotors spin inside their cases and short translucent segments trace steam from each mug. Dust placement uses the same visibility maps as the light. See [captures and measurements](STAGE-5.md).
 
 ## Stage 4 implementation
 
