@@ -4,6 +4,7 @@ import SwiftUI
 final class Controls: ObservableObject {
     enum Dialog { case layouts, removeGroup }
     @Published var dialog: Dialog?
+    @Published private(set) var lighting: LightingPreset = .morning
     @Published var pinned = false
     @Published var problem: String?
     @Published var visible = false
@@ -47,6 +48,20 @@ final class Controls: ObservableObject {
 
     var layout: RoomLayout { history.current }
     var selected: RoomItem? { layout.items.first { $0.id == selection } }
+
+    func setLighting(_ preset: LightingPreset) {
+        guard preset != lighting else { return }
+        let previous = lighting
+        lighting = preset
+        do {
+            try refresh(layout)
+            feedback = nil
+            highlight(editing ? selected : nil)
+        } catch {
+            lighting = previous
+            feedback = error.localizedDescription
+        }
+    }
 
     func toggleEditing() {
         guard !readOnly else { return }

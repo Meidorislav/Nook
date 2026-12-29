@@ -23,6 +23,18 @@ enum Decor {
         return model
     }
 
+    static func tint(_ entity: Entity, sample: SIMD3<Float>) {
+        if var model = entity.components[ModelComponent.self],
+           var surface = model.materials.first as? UnlitMaterial {
+            let rgb = simd_clamp(sample / 184, .init(repeating: 0.35), .one)
+            surface.color.tint = NSColor(srgbRed: CGFloat(rgb.x), green: CGFloat(rgb.y),
+                                         blue: CGFloat(rgb.z), alpha: 1)
+            model.materials = [surface]
+            entity.components.set(model)
+        }
+        for child in entity.children { tint(child, sample: sample) }
+    }
+
     private static func url(_ name: String) throws -> URL {
         #if SWIFT_PACKAGE
         let bundle = Bundle.module

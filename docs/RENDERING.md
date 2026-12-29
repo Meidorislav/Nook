@@ -1,8 +1,16 @@
 # Rendering Nook on macOS
 
-**Stage 3** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates the initial light maps when a layout changes. MetalKit controls frame pacing and gives us an explicit pause. Metal can process the resulting frame. This approach keeps the scene in RealityKit.
+**Stage 4** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates light maps when the layout or lighting preset changes. MetalKit controls frame pacing and gives us an explicit pause. Metal filters and composites the resulting frame before SwiftUI adds the controls.
 
 Stage 0 checks covered Apple’s documentation and the declarations in `RealityKit.swiftinterface`, `RealityFoundation.swiftinterface` and `MTKView.h` from the macOS 26.5 SDK. On the Mac running macOS 26.7.3, the active developer directory pointed to Command Line Tools. `xcrun` could locate neither `metal` nor `xctrace`. Full Xcode and Metal tools were installed for [Stage 1](STAGE-1.md). The [room captures](STAGE-2.md) and [USDZ calibration](FIXTURE.md) cover the initial scene and import path. The [Stage 3 comparison](STAGE-3.md) shows the first production USDZ models in the native panel. Sustained profiling remains open.
+
+## Stage 4 implementation
+
+Each active daylight opening has two 300 × 180 depth maps. A low key projects the window onto the opposite wall. A steeper projection models light from the upper sky reaching past the display. The sky contribution fades above floor level. Both use the current opening dimensions and sill. The scene rasterizes procedural and imported triangles into both maps. A nine-tap depth comparison filters the silhouette. An owner index prevents acne on the receiving object at the cost of self-shadowing. The two projections are an artistic approximation of a broad light source.
+
+Each procedural face gets a planar patch with duplicated edge texels to protect against atlas bleed. Wood, fabric, the rug and plaster have separate texture functions. Lamps and screen light use the resolved world transforms. Imported props keep their original UVs with an instance tint. Emissive geometry bypasses the diffuse grade. The scene uses unlit RealityKit materials to display these generated colors consistently.
+
+[FinishPass](../Nook/Scene/FinishPass.swift) synchronizes a resolved intermediate sRGB texture with the RealityRenderer queue using a Metal event. It extracts highlights at quarter width and height, applies a Gaussian blur, then adds a subtle halo in linear light. The full-resolution composite preserves the cutaway alpha. SwiftUI remains outside this pass. If Metal Performance Shaders or the optional pipeline is unavailable, the room renders directly into the drawable. See [measurements and limitations](STAGE-4.md).
 
 ## Matching the approved style
 

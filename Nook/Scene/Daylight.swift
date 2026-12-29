@@ -1,27 +1,116 @@
 import Foundation
 import simd
 
-/// Generate the soft diffuse maps on layout changes only. Coordinates are in
-/// room meters, so a change in wall topology never changes the texture scale.
+/// All lighting coordinates are in room meters. Color values are authored in
+/// the same 0...255 palette as the material textures, before the Metal pass.
 struct Daylight {
     typealias RGB = SIMD3<Float>
     private let furniture: [RoomItem]
     let windows: [RoomItem]
     let lamps: [SIMD3<Float>]
-    var strength: Float { windows.isEmpty ? 0 : 1 }
+    let preset: LightingPreset
+    private var shadows: [WindowShadow]
+    private let ambient: RGB
+    private let direct: RGB
+    private let feet: [SIMD2<Float>]
+    private let penumbras: [Penumbra]
 
-    init(_ layout: RoomLayout) {
-        windows = layout.items.filter { $0.kind == .window }
-        furniture = layout.items.filter { !$0.kind.mounted && $0.parentID == nil }
-        lamps = layout.items.compactMap { item in
-            let height: Float
-            switch item.kind {
-            case .deskLamp: height = 0.54
-            case .bedsideLamp: height = 0.32
-            default: return nil
-            }
-            return layout.transform(item).position + [0, height * item.kind.scale, 0]
+    /// A finite lamp makes soft, short shadows on the boards opposite the
+    /// light. Store the ellipse axes once per support and lamp.
+    private struct Penumbra {
+        let center, axis: SIMD2<Float>
+        let width, length, opacity: Float
+
+        func coverage(_ point: SIMD2<Float>) -> Float {
+            let delta = point - center
+            let across = (delta.x * axis.y - delta.y * axis.x) / width
+            let along = simd_dot(delta, axis) / length
+            let d = along * along + across * across
+            return opacity * max(0, 1 - d) * max(0, 1 - d)
         }
+    }
+    private let screens: [RGB]
+    private let fans: [RGB]
+    var strength: Float { windows.isEmpty ? 0 : preset == .morning ? 1 : preset == .sunset ? 0.55 : 0 }
+
+    init(_ layout: RoomLayout, preset: LightingPreset = .morning) {
+        self.preset = preset
+        let openings = layout.items.filter { $0.kind == .window }
+        windows = openings
+        shadows = preset == .rainyNight ? [] : openings.flatMap {
+            [WindowShadow($0, preset: preset), WindowShadow($0, preset: preset, sky: true)]
+        }
+        furniture = layout.items.filter { !$0.kind.mounted && $0.parentID == nil }
+        if openings.isEmpty {
+            ambient = [0.34, 0.35, 0.57]
+            direct = .zero
+        } else {
+            switch preset {
+            case .morning: ambient = [0.91, 0.90, 0.88]; direct = [111, 101, 42]
+            case .sunset: ambient = [0.54, 0.39, 0.64]; direct = [176, 98, 9]
+            case .rainyNight: ambient = [0.13, 0.21, 0.57]; direct = .zero
+            }
+        }
+        func source(_ item: RoomItem, _ offset: RGB) -> RGB {
+            let pose = layout.pose(of: item)
+            let delta = Pose.rotate(offset.x, offset.z, turns: pose.turns)
+            return RGB(pose.x, pose.y, pose.z) + RGB(delta.x, offset.y, delta.y) * item.kind.scale
+        }
+        var contacts: [SIMD2<Float>] = []
+        for item in layout.items {
+            func contact(_ x: Float, _ z: Float) {
+                let v = source(item, [x, 0, z])
+                contacts.append([v.x, v.z])
+            }
+            switch item.kind {
+            case .desk, .bed, .nightstand:
+                let dx: Float = item.kind == .desk ? 0.76 : item.kind == .bed ? 0.51 : 0.19
+                let dz: Float = item.kind == .desk ? 0.34 : item.kind == .bed ? 0.85 : 0.19
+                for x in [-dx, dx] { contact(x, dz); contact(x, -dz) }
+            case .chair:
+                for i in 0..<5 {
+                    let a = Float(i) * 2 * .pi / 5
+                    contact(0.276 * cos(a), 0.276 * sin(a))
+                }
+            default: break
+            }
+        }
+        feet = contacts
+        lamps = layout.items.compactMap { item in
+            switch item.kind {
+            case .deskLamp: source(item, [0.05, 0.54, 0.04])
+            case .bedsideLamp: source(item, [0, 0.32, 0])
+            default: nil
+            }
+        }
+        var pools: [Penumbra] = []
+        for lamp in lamps {
+            for item in furniture where item.kind != .rug && item.kind != .bedsideLamp {
+                let origin = SIMD2(item.x, item.z)
+                let delta = origin - SIMD2(lamp.x, lamp.z)
+                let distance = simd_length(delta)
+                guard distance > 0.07 && distance < 2.8 else { continue }
+                let axis = delta / distance
+                let length = min(1.42, 0.34 + item.kind.height * 0.84)
+                let width = abs(axis.x) * item.depth + abs(axis.y) * item.width
+                let center = origin + axis * (length * 0.54)
+                pools.append(Penumbra(center: center, axis: axis, width: width * 0.65,
+                                      length: length, opacity: 0.62 / (1 + distance * 0.3)))
+            }
+        }
+        penumbras = pools
+        screens = layout.items.filter { $0.kind == .monitor }.map { source($0, [0, 0.36, 0.18]) }
+        fans = layout.items.filter { $0.kind == .tower }.map { source($0, [0, 0.22, 0.30]) }
+    }
+
+    func canReuseWalls(from previous: Daylight?) -> Bool {
+        guard let previous, shadows.isEmpty else { return false }
+        return previous.preset == preset && previous.windows == windows &&
+            previous.lamps == lamps && previous.screens == screens && previous.fans == fans
+    }
+
+    mutating func cast(_ points: [RGB], indices: [UInt32], owner: Int) {
+        for i in shadows.indices { shadows[i].cast(points, indices: indices, owner: owner) }
     }
 
     private func smooth(_ value: Float) -> Float {
@@ -29,40 +118,99 @@ struct Daylight {
         return t * t * (3 - 2 * t)
     }
 
-    /// Trace from the receiving surface back through each opening, including
-    /// the shadow of the central rail. The two walls receive mirrored light.
-    func sunlight(at p: SIMD3<Float>) -> Float {
+    func sunlight(at p: RGB, receiver: Int = -2) -> Float {
         var sun: Float = 0
-        for window in windows {
-            let left = window.wall == .left
-            let distance = (left ? p.x : p.z) + RoomLayout.halfSize
-            if distance < 0.001 { continue }
-            let lateral = (left ? p.z : p.x) + 0.88 * distance - window.offset
-            let above = p.y + distance * 0.61 - window.sill
-            let edge = min(window.width / 2 - abs(lateral), min(above, window.kind.height - above))
-            let softness = 0.045 + 0.038 * distance
-            let rail = abs(lateral) - 0.063
-            sun += smooth(0.5 + min(edge, rail) / softness)
+        for projection in shadows where !projection.sky {
+            sun += projection.transmission(p, receiver: receiver)
         }
-        return min(1.25, sun)
+        return min(1.15, sun)
     }
 
-    private func light(at point: SIMD3<Float>, base: RGB) -> RGB {
-        let shade = RGB(0.43, 0.54, 0.86)
-        var color = windows.isEmpty ? base * shade + RGB(4, 3, 29) : base
-        color += RGB(95, 78, 20) * sunlight(at: point)
+    private func lampLight(_ p: RGB) -> RGB {
+        var amount: Float = 0
         for lamp in lamps {
-            let d = simd_distance_squared(point, lamp)
-            color += RGB(106, 78, 20) / (1 + d * 6)
+            let distance = simd_distance_squared(p, lamp)
+            let falloff = 1 / (1 + distance * 2.9)
+            amount += falloff * (0.32 + falloff)
+        }
+        return RGB(274, 128, 22) * amount * (1.42 - 1.08 * strength)
+    }
+
+    func illuminate(_ base: RGB, at p: RGB, receiver: Int = -2, sunScale: Float = 1) -> RGB {
+        var tint = base * ambient
+        var sun = sunlight(at: p, receiver: receiver)
+        // The second, steeper sky projection reaches the floor beyond a
+        // tall display. Fade it out above the seat to keep a single wall key.
+        if p.y < 0.64 {
+            for projection in shadows where projection.sky {
+                let sky = projection.transmission(p, receiver: receiver)
+                sun = max(sun, sky * 1.16 * smooth((0.64 - p.y) * 2.4))
+            }
+        }
+        let reflectance = RGB(repeating: 0.24) + base * 0.0044
+        tint += (direct * (sun * sunScale) + lampLight(p)) * reflectance
+        if strength < 1 {
+            let low = 1 - strength
+            tint += RGB(5, 6, 25) * low
+            var glow = RGB.zero
+            for screen in screens {
+                glow += RGB(26, 42, 87) / (1 + 12 * simd_distance_squared(p, screen))
+            }
+            for fan in fans {
+                glow += RGB(0, 72, 81) / (1 + 28 * simd_distance_squared(p, fan))
+            }
+            tint += glow * low
+        }
+        // Preserve the warm midtones of the reference while deepening
+        // cool shadows. Emissive texels bypass this diffuse color grade.
+        let gray = simd_dot(tint, RGB(0.26, 0.60, 0.14))
+        let chroma = tint - RGB(repeating: gray)
+        return tint * 1.055 + chroma * 0.10 - RGB(repeating: 6)
+    }
+
+    var trim: RGB {
+        if windows.isEmpty { return [0.38, 0.36, 0.62] }
+        switch preset {
+        case .morning: return [1, 0.98, 0.93]
+        case .sunset: return [0.96, 0.52, 0.47]
+        case .rainyNight: return [0.20, 0.29, 1.21]
+        }
+    }
+
+    private func reflections(x: Float, z: Float) -> RGB {
+        var color = RGB.zero
+        for window in windows {
+            let left = window.wall == .left
+            let d = (left ? x : z) + RoomLayout.halfSize
+            let u = (left ? z : x) - window.offset + 0.58 * d
+            let pool = smooth(1 - abs(u) * 0.51) * smooth(1 - d * 0.27)
+            if preset == .rainyNight {
+                let v = u + 0.028 * sin(d * 96)
+                let pink = 1 / (1 + 26 * (v + 0.69) * (v + 0.69))
+                let blue = 1 / (1 + 41 * (v - 0.41) * (v - 0.41))
+                color += (RGB(177, 5, 83) * pink + RGB(7, 120, 171) * blue + [4, 12, 39]) * pool
+            } else {
+                color += (preset == .sunset ? RGB(93, 30, 2) : RGB(56, 37, 5)) * pool
+            }
+        }
+        for lamp in lamps {
+            let dx = x - lamp.x, dz = z - lamp.z
+            let along = dx + dz
+            let across = dx - dz
+            let d = along * along * 0.85 + across * across * 4.8 + lamp.y * lamp.y * 0.23
+            color += RGB(222, 96, 7) * ((1 - strength * 0.87) / (1 + 1.75 * d * d))
         }
         return color
     }
 
     func floor(x: Float, z: Float) -> RGB {
         let plank = (z + RoomLayout.halfSize) / 0.19
-        let band = 8 * sin(4 * floorf(plank)) - 19 * smooth(1 - abs(plank.rounded() - plank) * 13)
-        let grain = sin(z * 162 + 1.6 * sin(2 * x + 5 * z)) * 3 + sin(z * 64 + x * 5) * 3
-        let shade = 0.76 + 0.24 * smooth((min(x, z) + 2.1) / 0.81)
+        let board = floorf(plank)
+        let phase = x * 2 + z * 5 + board
+        let grain = sin(z * 162 + 1.6 * sin(phase)) * 3 + sin(z * 64 + x * 5) * 3
+        let bevel = smooth(1 - abs(plank.rounded() - plank) * 12)
+        let seam = smooth(1 - abs((x * 0.58 + board * 0.37).remainder(dividingBy: 1)) * 64)
+        let shade = 0.72 + 0.28 * smooth((min(x, z) + 2.1) / 0.81)
         var contact: Float = 0
         for item in furniture {
             let rug = item.kind == .rug
@@ -70,27 +218,47 @@ struct Daylight {
             let dx = max(0, abs(x - item.x) - item.width * (rug ? 0.49 : 0.36))
             let dz = max(0, abs(z - item.z) - item.depth * (rug ? 0.49 : 0.36))
             let coverage = 1 / (1 + (dx * dx + dz * dz) * 2.6 / (reach * reach))
-            contact = max(contact, (rug ? 0.29 : 0.55) * coverage)
+            contact = max(contact, (rug ? 0.29 : 0.56) * coverage)
         }
-        let wood = RGB(172, 82, 28) * shade + RGB(repeating: band + grain)
-        return light(at: [x, 0, z], base: wood) * (1 - contact) + RGB(9, 6, 12)
+        for foot in feet {
+            let d = simd_distance_squared(foot, SIMD2(x,z))
+            contact = max(contact, 0.86 / (1 + d * 87))
+        }
+        for pool in penumbras {
+            contact = max(contact, pool.coverage([x,z]) * (1 - 0.62 * strength))
+        }
+        let wood = RGB(177, 86, 33) * shade + RGB(repeating: grain + 10 * sin(4 * board))
+        var light = illuminate(wood, at: [x, 0, z], sunScale: 1.15)
+        light += reflections(x: x, z: z) * (1 + grain * 0.024)
+        return light * ((1 - contact) * (1 - bevel * 0.18 - seam * 0.11)) + [5, 2, 6]
     }
 
     func plaster(_ wall: Wall, horizontal u: Float, height y: Float) -> RGB {
         let s = RoomLayout.halfSize
-        let p: SIMD3<Float> = wall == .left ? [-s, y, -u] : [u, y, -s]
+        let p: RGB = wall == .left ? [-s, y, -u] : [u, y, -s]
         let corner = min(p.x + p.z + 2 * s, y)
         let texture = 3 * sin(9 * u + 3 * y + cos(11 * u - y)) * cos(7 * y + 2 * u) + 1.4 * cos(19 * u - 23 * y)
-        let occlusion = 0.62 + 0.38 * smooth(corner * 1.34)
+        let occlusion = 0.60 + 0.40 * smooth(corner * 1.45)
         let base = wall == .left ? RGB(164, 100, 67) : RGB(187, 120, 74)
-        let tint = base * occlusion + RGB(repeating: texture - y * 10)
-        var color = light(at: p, base: tint) + RGB(3, 1, 14)
-        // Warm light reflected from the jamb and sill onto adjacent plaster.
-        for window in windows where window.wall == wall {
-            let dx = max(0, abs((wall == .left ? -u : u) - window.offset) - window.width / 2)
-            let dy = max(0, abs(y - window.position.y) - window.kind.height / 2)
-            let spill = 1 / (1 + 16 * (dx * dx + dy * dy))
-            color += RGB(57, 34, 3) * spill
+        let tint = base * occlusion + RGB(repeating: texture - y * 9)
+        var color = illuminate(tint, at: p) + RGB(3, 1, 14)
+        for window in windows {
+            let horizontal = (wall == .left ? -u : u)
+            if window.wall == wall {
+                let dx = max(0, abs(horizontal - window.offset) - window.width / 2)
+                let dy = max(0, abs(y - window.position.y) - window.kind.height / 2)
+                let spill = 1 / (1 + 14 * (dx * dx + dy * dy))
+                switch preset {
+                case .morning: color += RGB(67, 45, 7) * spill
+                case .sunset: color += RGB(93, 34, 4) * spill
+                case .rainyNight: color += RGB(8, 22, 81) * spill
+                }
+            } else if preset == .rainyNight {
+                let v = y - window.position.y + 0.25 * horizontal + 0.10
+                let h = horizontal + 1.55 - 0.55 * window.offset
+                let neon = RGB(6, 82, 124) * exp(-52 * h*h) + RGB(110, 7, 71) * exp(-44 * (h - 0.31) * (h - 0.31))
+                color += neon * (exp(-14 * v*v) + 0.55 * exp(-15 * (v + 0.57) * (v + 0.57)))
+            }
         }
         if y < 0.095 { color *= 0.7 }
         return color

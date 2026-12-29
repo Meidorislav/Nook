@@ -23,6 +23,9 @@ struct RoomLayout: Codable, Equatable {
                 RoomItem(kind: .books, x: 0.74, z: 0.19, parentID: desk.id)
             ]
         }
+        if let rug = layout.items.first(where: { $0.kind == .rug }) {
+            layout.items.append(RoomItem(kind: .cat, turns: 3, parentID: rug.id))
+        }
         return layout
     }()
 
@@ -126,6 +129,20 @@ struct RoomLayout: Codable, Equatable {
             }
         }
 
+        // A rug can overlap furniture, but anything resting on it needs
+        // clear floor space even when the rug is rotated or moved as a group.
+        for cat in items where cat.kind == .cat && item(cat.parentID)?.kind == .rug {
+            let world = pose(of: cat)
+            let odd = !world.turns.isMultiple(of: 2)
+            let width = odd ? cat.kind.depth : cat.kind.width
+            let depth = odd ? cat.kind.width : cat.kind.depth
+            for other in items where other.parentID == nil && !other.kind.mounted && other.kind != .rug {
+                if abs(world.x - other.x) <= (width + other.width) / 2 + Self.epsilon,
+                   abs(world.z - other.z) <= (depth + other.depth) / 2 + Self.epsilon {
+                    throw LayoutError.overlap
+                }
+            }
+        }
         let mounts = items.filter { $0.kind.mounted }
         for (index, item) in items.enumerated() {
             if item.kind.mounted {

@@ -54,4 +54,30 @@ struct CityTests {
         try left.setRainPreview(false)
         #expect(left.root.children.count == 3)
     }
+
+    @Test func presetsShareTexturesOnlyWithinTheSameLighting() throws {
+        func sky(_ city: City) throws -> TextureResource {
+            let model = try #require(city.root.children.first?.components[ModelComponent.self])
+            let material = try #require(model.materials.first as? UnlitMaterial)
+            return try #require(material.color.texture?.resource)
+        }
+        var skies: [TextureResource] = []
+        for preset in LightingPreset.allCases {
+            let left = try City(preset: preset)
+            let right = try City(preset: preset)
+            let texture = try sky(left)
+            #expect(try sky(right) == texture)
+            #expect(!skies.contains(texture))
+            skies.append(texture)
+            let offsetsA = try offsets(left, azimuth: -1.27, elevation: 0.91)
+            let offsetsB = try offsets(right, azimuth: 0.30, elevation: 0.23)
+            #expect(offsetsA.count == (preset == .rainyNight ? 4 : 3))
+            #expect(offsetsA.first != offsetsB.first)
+            if preset == .rainyNight {
+                #expect(offsetsA.last == offsetsB.last)
+                try left.setRainPreview(false)
+                #expect(right.root.children.count == 4)
+            }
+        }
+    }
 }
