@@ -14,7 +14,8 @@ extension Study {
         m.emissive = true
         m.box([0.433, 0.124, 0.006], [0.017, 0.005, 0.002], 0x9DEBFC)
         let accents = [0xE66D7B, 0x4DC2BA, 0xF5A546, 0x9785D2]
-        for row in 0..<10 {
+        // The last two rows belong to the moving insertion point.
+        for row in 0..<8 {
             let y = 0.575 - Float(row) * 0.042
             let x = -0.24 + Float([0, 1, 2, 1, 2][row % 5]) * 0.035
             let width = Float((row * 3) % 5 + 2) * 0.035
@@ -52,23 +53,36 @@ extension Study {
         m.emissive = true
         m.disc([0.105, 0.574, 0.266], 0.009, 0.009, 0x54ECE1, front: true)
         m.box([-0.159, 0.259, -0.054], [0.002, 0.006, 0.24], 0x35B0BF)
-        for y: Float in [0.165, 0.418] {
+        let fanHeights: [Float] = [0.165, 0.418]
+        for y in fanHeights {
             let center = Point(0, y, 0.263)
-            for (index, band) in [(0.121, 0x254058), (0.111, 0x1C738B), (0.102, 0x52FFF5),
+            for (index, band) in [(0.121, 0x254058), (0.111, 0x1C738B), (0.102, 0x207E91),
                                   (0.089, 0x1B9EA6), (0.081, 0x123549)].enumerated() {
                 let r = Float(band.0)
                 m.disc(center + [0, 0, Float(index + 1)*0.002], r, r, band.1, front: true)
             }
-            for blade in 0..<7 {
-                let a = Float(blade) * 2 * .pi / 7
-                func radial(_ angle: Float, _ radius: Float) -> Point {
-                    center + Point(cos(angle) * radius, sin(angle) * radius, 0.012)
-                }
-                m.face([radial(a, 0.019), radial(a + 0.4, 0.074), radial(a + 0.82, 0.07),
-                        radial(a + 0.63, 0.02)], 0x1F4C61)
-            }
             m.disc(center + [0, 0, 0.014], 0.024, 0.024, 0x30657C, front: true)
             m.disc(center + [0, 0, 0.016], 0.016, 0.016, 0x193244, front: true)
+        }
+        for y in fanHeights {
+            let center = Point(0, y, 0.275)
+            func point(_ angle: Float, _ radius: Float) -> Point {
+                center + [cos(angle) * radius, sin(angle) * radius, 0]
+            }
+            m.startPart(.rotor, at: center)
+            for i in 0..<7 {
+                let a = Float(i) * 2 * .pi / 7
+                let edge = point(a + 0.33, 0.075)
+                let tip = point(a + 0.72, 0.078)
+                m.face([point(a, 0.018), edge, tip, point(a + 0.64, 0.020)], 0x306C80)
+                m.face([edge, point(a + 0.56, 0.079), tip], 0x68BDC6)
+            }
+            m.startPart(.ring, at: center)
+            for i in 0..<20 {
+                let a = Float(i) * .pi / 10
+                let b = Float(i + 1) * .pi / 10
+                m.face([point(a, 0.089), point(a, 0.102), point(b, 0.102), point(b, 0.089)], 0x52FFF5)
+            }
         }
     }
 

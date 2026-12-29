@@ -8,7 +8,6 @@ struct Daylight {
     private let furniture: [RoomItem]
     let windows: [RoomItem]
     let lamps: [SIMD3<Float>]
-    let preset: LightingPreset
     private var shadows: [WindowShadow]
     private let ambient: RGB
     private let direct: RGB
@@ -31,25 +30,35 @@ struct Daylight {
     }
     private let screens: [RGB]
     private let fans: [RGB]
-    var strength: Float { windows.isEmpty ? 0 : preset == .morning ? 1 : preset == .sunset ? 0.55 : 0 }
+    let strength: Float
+    let sky: Atmosphere
+    private let spillTint: RGB
 
-    init(_ layout: RoomLayout, preset: LightingPreset = .morning) {
-        self.preset = preset
+    init(_ layout: RoomLayout, preset: LightingPreset = .morning, sky state: Atmosphere? = nil) {
+        let sky = state ?? .preset(preset)
+        self.sky = sky
         let openings = layout.items.filter { $0.kind == .window }
         windows = openings
-        shadows = preset == .rainyNight ? [] : openings.flatMap {
-            [WindowShadow($0, preset: preset), WindowShadow($0, preset: preset, sky: true)]
+        let haze = sky.cloud
+        let sun = max(0, 1 - haze * 1.25)
+        strength = openings.isEmpty ? 0 : (sky.day + 0.55 * sky.gold) * (1 - 0.42 * haze)
+        shadows = strength * sun < 0.001 ? [] : openings.flatMap {
+            [WindowShadow($0, light: sky), WindowShadow($0, light: sky, sky: true)]
         }
         furniture = layout.items.filter { !$0.kind.mounted && $0.parentID == nil }
+        let dawn: Float = sky.dusk ? 0 : sky.gold
+        let warm = RGB(67, 45, 7) * sky.day + RGB(93, 34, 4) * sky.gold
+        spillTint = warm * (1 - haze * 0.65) + RGB(8, 22, 81) * sky.night
         if openings.isEmpty {
             ambient = [0.34, 0.35, 0.57]
             direct = .zero
         } else {
-            switch preset {
-            case .morning: ambient = [0.91, 0.90, 0.88]; direct = [111, 101, 42]
-            case .sunset: ambient = [0.54, 0.39, 0.64]; direct = [176, 98, 9]
-            case .rainyNight: ambient = [0.13, 0.21, 0.57]; direct = .zero
-            }
+            let day = RGB(0.91, 0.90, 0.88) + RGB(0.08, 0.09, 0.11) * sky.noon
+            let dusk = RGB(0.54, 0.39, 0.64) * sky.gold + RGB(0.05, 0.04, 0.11) * dawn
+            let moon = RGB(0.13, 0.21, 0.57) * (sky.night * (1 - sky.deep * 0.28))
+            ambient = (day * sky.day + dusk) * (RGB.one - RGB(0.35, 0.24, 0.06) * haze) + moon
+            let rays = RGB(111, 101, 42) * sky.day + RGB(176, 98, 9) * sky.gold
+            direct = (rays + RGB(-12, -16, 40) * dawn) * sun
         }
         func source(_ item: RoomItem, _ offset: RGB) -> RGB {
             let pose = layout.pose(of: item)
@@ -105,7 +114,7 @@ struct Daylight {
 
     func canReuseWalls(from previous: Daylight?) -> Bool {
         guard let previous, shadows.isEmpty else { return false }
-        return previous.preset == preset && previous.windows == windows &&
+        return previous.sky == sky && previous.shadows.isEmpty && previous.windows == windows &&
             previous.lamps == lamps && previous.screens == screens && previous.fans == fans
     }
 
@@ -170,11 +179,8 @@ struct Daylight {
 
     var trim: RGB {
         if windows.isEmpty { return [0.38, 0.36, 0.62] }
-        switch preset {
-        case .morning: return [1, 0.98, 0.93]
-        case .sunset: return [0.96, 0.52, 0.47]
-        case .rainyNight: return [0.20, 0.29, 1.21]
-        }
+        let wood = RGB(1, 0.98, 0.93) * sky.day + RGB(0.96, 0.52, 0.47) * sky.gold
+        return wood * (1 - 0.23 * sky.cloud) + RGB(0.20, 0.29, 1.21) * sky.night
     }
 
     private func reflections(x: Float, z: Float) -> RGB {
@@ -184,14 +190,14 @@ struct Daylight {
             let d = (left ? x : z) + RoomLayout.halfSize
             let u = (left ? z : x) - window.offset + 0.58 * d
             let pool = smooth(1 - abs(u) * 0.51) * smooth(1 - d * 0.27)
-            if preset == .rainyNight {
+            if sky.night > 0 {
                 let v = u + 0.028 * sin(d * 96)
                 let pink = 1 / (1 + 26 * (v + 0.69) * (v + 0.69))
                 let blue = 1 / (1 + 41 * (v - 0.41) * (v - 0.41))
-                color += (RGB(177, 5, 83) * pink + RGB(7, 120, 171) * blue + [4, 12, 39]) * pool
-            } else {
-                color += (preset == .sunset ? RGB(93, 30, 2) : RGB(56, 37, 5)) * pool
+                color += (RGB(198, 5, 102) * pink + RGB(7, 126, 181) * blue + [4, 12, 39]) * (pool * sky.night)
             }
+            let warm = RGB(93, 30, 2) * sky.gold + RGB(56, 37, 5) * sky.day
+            color += warm * (pool * (1 - sky.cloud * 0.83))
         }
         for lamp in lamps {
             let dx = x - lamp.x, dz = z - lamp.z
@@ -248,16 +254,12 @@ struct Daylight {
                 let dx = max(0, abs(horizontal - window.offset) - window.width / 2)
                 let dy = max(0, abs(y - window.position.y) - window.kind.height / 2)
                 let spill = 1 / (1 + 14 * (dx * dx + dy * dy))
-                switch preset {
-                case .morning: color += RGB(67, 45, 7) * spill
-                case .sunset: color += RGB(93, 34, 4) * spill
-                case .rainyNight: color += RGB(8, 22, 81) * spill
-                }
-            } else if preset == .rainyNight {
+                color += spillTint * spill
+            } else if sky.night > 0 {
                 let v = y - window.position.y + 0.25 * horizontal + 0.10
                 let h = horizontal + 1.55 - 0.55 * window.offset
                 let neon = RGB(6, 82, 124) * exp(-52 * h*h) + RGB(110, 7, 71) * exp(-44 * (h - 0.31) * (h - 0.31))
-                color += neon * (exp(-14 * v*v) + 0.55 * exp(-15 * (v + 0.57) * (v + 0.57)))
+                color += neon * sky.night * (exp(-14 * v*v) + 0.55 * exp(-15 * (v + 0.57) * (v + 0.57)))
             }
         }
         if y < 0.095 { color *= 0.7 }

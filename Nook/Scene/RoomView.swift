@@ -76,6 +76,8 @@ final class RoomView: MTKView, MTKViewDelegate {
                 return
             }
         }
+        controls?.environment.weather.setActive(active)
+        if !active { room.pause() }
         clock.setRunning(active)
         isPaused = !active
         logger.info("Running \(active), total submissions \(self.submissions)")
@@ -89,8 +91,11 @@ final class RoomView: MTKView, MTKViewDelegate {
         guard let renderer, let dt = clock.step(at: CACurrentMediaTime()),
               let drawable = currentDrawable else { return }
         do {
+            var frame = controls?.environment.frame(delta: dt) ?? (sky: Atmosphere(), time: 0)
+            if room.cities.isEmpty { frame.sky.flash = 0 }
+            room.animate(frame.sky, time: frame.time)
             let finished = try finish?.draw(renderer, deltaTime: dt, drawable: drawable,
-                                            preset: controls?.lighting ?? .morning)
+                                            preset: controls?.lighting ?? .morning, sky: frame.sky)
             if finished != true {
                 let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: drawable.texture))
                 try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, whenScheduled: { _ in
@@ -120,7 +125,9 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     func refresh(_ layout: RoomLayout) throws {
-        try room.display(layout, orbit: orbit, preset: controls?.lighting ?? .morning)
+        let sky = controls?.environment.sample(at: Date()) ?? Atmosphere()
+        let fallback: LightingPreset = sky.night > 0.5 ? .rainyNight : sky.gold > 0.5 ? .sunset : .morning
+        try room.display(layout, orbit: orbit, preset: fallback, sky: sky)
     }
 
     func highlight(_ item: RoomItem?) { room.preview(item) }

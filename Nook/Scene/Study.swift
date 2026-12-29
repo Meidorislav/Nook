@@ -3,8 +3,8 @@ import Foundation
 import RealityKit
 import simd
 
-/// Each item owns a single mesh in meters. Its origin is the center of the
-/// footprint at floor level, with the front facing local +Z.
+/// Each item owns a mesh in meters, with optional moving children. Its origin
+/// is the center of the footprint at floor level, with the front facing local +Z.
 @MainActor
 enum Study {
     typealias Point = SIMD3<Float>
@@ -98,6 +98,7 @@ enum Study {
             let r = i.isMultiple(of: 2) ? Float(0.125) : 0.081
             m.pot([r * cos(a), 0.444, r * sin(a)], 0.018, 0.012, 0.009, 0x925034)
         }
+        m.startPart(.leaves, at: [0, 0.443, 0])
         // Narrow stems split at the soil line before the leaves unfold.
         for side: Float in [-1, 1] {
             m.beam([side * 0.043, 0.444, 0], [side * 0.095, 0.756, -0.02], 0.026, 0x688417)

@@ -21,7 +21,7 @@ struct SurfaceLight {
 
     /// Pack each polygon into a local patch of the filtered color atlas. The
     /// longest edges get more samples so a shadow can cross a single facet.
-    func paint(_ mesh: StudyMesh, pixels: inout [UInt8], coordinates: inout [SIMD2<Float>]) {
+    func paint(_ mesh: StudyAtlas, pixels: inout [UInt8], coordinates: inout [SIMD2<Float>]) {
         let width = StudyTexture.width
         var row = pixels.count / (width * 4) + 1
         var column = 0, line = 0
@@ -83,7 +83,8 @@ struct SurfaceLight {
                         result += base * Point(0.04, 0.36, 0.11) * (1 - light.strength)
                     }
                     if kind == .plant {
-                        result += base * Point(0.35, 0.31, 0.04) * (1 - light.strength)
+                        let bounce = p.y > 0.45 ? Point(0.19, 0.47, 0.20) : Point(0.53, 0.27, 0.04)
+                        result += base * bounce * (1 - light.strength)
                     }
                     if kind == .cat {
                         // Warm bounced light keeps the ginger coat readable at night.

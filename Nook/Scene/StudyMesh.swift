@@ -16,6 +16,25 @@ final class StudyMesh {
         let shade: Float
         let emissive: Bool
     }
+    enum Joint: String {
+        case leaves = "Leaves"
+        case rotor = "Fan blades"
+        case ring = "Fan light"
+    }
+
+    private struct Part {
+        let name: String
+        let pivot: Point
+        let vertex, index: Int
+    }
+    private var parts: [Part] = []
+
+    /// Finish the fixed geometry first. Moving parts share the same atlas and
+    /// rest-pose shadow caster, but rotate about their own local pivots.
+    func startPart(_ joint: Joint, at pivot: Point) {
+        parts.append(Part(name: joint.rawValue, pivot: pivot, vertex: vertices.count, index: indices.count))
+    }
+
     private var palette: [Int: Float] = [:]
     private var pixels: [UInt8] = []
 
@@ -165,6 +184,58 @@ final class StudyMesh {
     @MainActor
     func model(name: String, children: [RoomItem], lighting: SurfaceLight? = nil) throws -> ModelEntity {
         let width = StudyTexture.width
+        let (atlas, uv) = snapshot.bake(children: children, lighting: lighting)
+        let height = atlas.count / (width * 4)
+        guard let provider = CGDataProvider(data: Data(atlas) as CFData),
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                  bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: .init(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { throw CocoaError(.coderInvalidValue) }
+        let texture = try TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .none))
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        material.color = .init(texture: .init(texture))
+        material.faceCulling = .none // Leaves are folded sheets.
+        let fixed = Part(name: name, pivot: .zero, vertex: 0, index: 0)
+        let end = Part(name: "", pivot: .zero, vertex: vertices.count, index: indices.count)
+        func build(_ part: Part, until next: Part) throws -> ModelEntity {
+            let range = part.vertex..<next.vertex
+            var mesh = MeshDescriptor(name: part.name)
+            mesh.positions = .init(range.count == vertices.count ? vertices : vertices[range].map { $0 - part.pivot })
+            let triangles = part.index..<next.index
+            let local = triangles.count == indices.count ? indices : indices[triangles].map { $0 - UInt32(part.vertex) }
+            mesh.primitives = .triangles(local)
+            mesh.textureCoordinates = .init(uv[range].map { SIMD2($0.x / Float(width), 1 - $0.y / Float(height)) })
+            let model = ModelEntity(mesh: try .generate(from: [mesh]), materials: [material])
+            model.name = part.name
+            model.position = part.pivot
+            return model
+        }
+        let model = try build(fixed, until: parts.first ?? end)
+        for (part, next) in zip(parts, parts.dropFirst() + [end]) {
+            model.addChild(try build(part, until: next))
+        }
+        return model
+    }
+
+    var snapshot: StudyAtlas {
+        StudyAtlas(vertices: vertices, uv: uv, faces: faces, topStart: topStart,
+                   pixels: pixels, daylight: daylight, surface: surface)
+    }
+}
+
+/// Immutable copy-on-write inputs for lighting an existing mesh off the main thread.
+struct StudyAtlas: Sendable {
+    let vertices: [SIMD3<Float>]
+    let uv: [SIMD2<Float>]
+    let faces: [StudyMesh.Facet]
+    let topStart: Int?
+    let pixels: [UInt8]
+    let daylight: Float
+    let surface: StudyTexture.Surface?
+
+    func bake(children: [RoomItem], lighting: SurfaceLight?) -> ([UInt8], [SIMD2<Float>]) {
+        let width = StudyTexture.width
         var atlas = StudyTexture.bake(palette: pixels, surface: surface, daylight: lighting?.light.strength ?? daylight,
                                       children: children, lighting: lighting)
         var uv = self.uv
@@ -179,21 +250,6 @@ final class StudyMesh {
             }
             lighting.paint(self, pixels: &atlas, coordinates: &uv)
         }
-        let height = atlas.count / (width * 4)
-        guard let provider = CGDataProvider(data: Data(atlas) as CFData),
-              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                                  bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: .init(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-        else { throw CocoaError(.coderInvalidValue) }
-        let texture = try TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .none))
-        var material = UnlitMaterial(applyPostProcessToneMap: false)
-        material.color = .init(texture: .init(texture))
-        material.faceCulling = .none // Leaves are folded sheets.
-        var mesh = MeshDescriptor(name: name)
-        mesh.positions = .init(vertices)
-        mesh.primitives = .triangles(indices)
-        mesh.textureCoordinates = .init(uv.map { SIMD2($0.x / Float(width), 1 - $0.y / Float(height)) })
-        return ModelEntity(mesh: try .generate(from: [mesh]), materials: [material])
+        return (atlas, uv)
     }
 }

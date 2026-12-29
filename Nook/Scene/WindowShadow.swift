@@ -12,13 +12,15 @@ struct WindowShadow {
     private var depths: [Float] = []
     private var owners: [Int] = []
 
-    init(_ window: RoomItem, preset: LightingPreset, sky: Bool = false) {
+    init(_ window: RoomItem, light: Atmosphere, sky: Bool = false) {
         self.sky = sky
         left = window.wall == .left
         offset = window.offset
         sill = window.sill
-        slope = sky ? (preset == .morning ? 1.31 : 1.04) : (preset == .morning ? 0.61 : 0.40)
-        azimuth = sky ? (preset == .morning ? 0.39 : 0.26) : (preset == .morning ? 0.88 : 0.73)
+        let high = light.day * (1 + 1.2 * light.noon)
+        slope = sky ? 1.04 + 0.27 * high : 0.40 + 0.21 * high
+        let arc = light.direction * 0.32
+        azimuth = sky ? 0.26 + 0.13 * light.day - arc * 0.4 : 0.73 + 0.15 * light.day - arc
     }
 
     /// The two windows use mirrored key lights. A small spread near the top

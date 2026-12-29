@@ -24,6 +24,10 @@
 	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>Nook uses one location fix to show local weather and daylight. Only rounded coordinates are saved and sent to Open-Meteo.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Nook uses one location fix to show local weather and daylight. Only rounded coordinates are saved and sent to Open-Meteo.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

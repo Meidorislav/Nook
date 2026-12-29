@@ -46,7 +46,7 @@ final class FinishPass {
     }
 
     func draw(_ renderer: RealityRenderer, deltaTime: TimeInterval, drawable: CAMetalDrawable,
-              preset: LightingPreset) throws -> Bool {
+              preset: LightingPreset, sky: Atmosphere? = nil) throws -> Bool {
         let destination = drawable.texture
         if target?.width != destination.width || target?.height != destination.height {
             target = texture(destination.width, destination.height, destination.pixelFormat)
@@ -55,7 +55,7 @@ final class FinishPass {
         // Even values release the scene texture for reuse. Odd values mark a
         // resolved RealityKit frame ready for sampling on our own queue.
         commands.encodeWaitForEvent(event, value: revision + 1)
-        guard encode(commands, source: target, destination: destination, preset: preset) else { return false }
+        guard encode(commands, source: target, destination: destination, preset: preset, sky: sky) else { return false }
         commands.encodeSignalEvent(event, value: revision + 2)
         let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: target))
         try renderer.updateAndRender(deltaTime: deltaTime, cameraOutput: output,
@@ -68,7 +68,7 @@ final class FinishPass {
     }
 
     func encode(_ commands: MTLCommandBuffer, source: MTLTexture, destination: MTLTexture,
-                preset: LightingPreset) -> Bool {
+                preset: LightingPreset, sky: Atmosphere? = nil) -> Bool {
         let width = (source.width + 3) / 4
         let height = (source.height + 3) / 4
         if glow?.highlights.width != width || glow?.highlights.height != height {
@@ -80,12 +80,11 @@ final class FinishPass {
         guard let glow else { return false }
         // Linear-light threshold, glow intensity and filter radius in pixels.
         let radius = min(0.90, Float(source.width) / 1200)
-        var settings: SIMD4<Float>
-        switch preset {
-        case .morning: settings = [0.61, 0.91, 0.22, radius]
-        case .sunset: settings = [0.46, 0.77, 0.31, radius]
-        case .rainyNight: settings = [0.33, 0.68, 0.44, radius]
-        }
+        let state = sky ?? .preset(preset)
+        var settings = SIMD4<Float>(0.61, 0.91, 0.22, radius) * state.day
+        settings += SIMD4<Float>(0.46, 0.77, 0.31, radius) * state.gold
+        settings += SIMD4<Float>(0.33, 0.68, 0.44, radius) * state.night
+        var flash = state.flash
         func pass(_ pipeline: MTLRenderPipelineState, into output: MTLTexture, halo: MTLTexture? = nil) -> Bool {
             let descriptor = MTLRenderPassDescriptor()
             descriptor.colorAttachments[0].texture = output
@@ -94,6 +93,7 @@ final class FinishPass {
             guard let encoder = commands.makeRenderCommandEncoder(descriptor: descriptor) else { return false }
             encoder.setRenderPipelineState(pipeline)
             encoder.setFragmentBytes(&settings, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            if halo != nil { encoder.setFragmentBytes(&flash, length: 4, index: 1) }
             encoder.setFragmentTexture(source, index: 0)
             encoder.setFragmentTexture(halo, index: 1)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -129,7 +129,8 @@ final class FinishPass {
     }
 
     fragment half4 finish(float4 p [[position]], texture2d<half> scene [[texture(0)]],
-                          texture2d<half> glow [[texture(1)]], constant float4 &settings [[buffer(0)]]) {
+                          texture2d<half> glow [[texture(1)]], constant float4 &settings [[buffer(0)]],
+                          constant float &flash [[buffer(1)]]) {
         constexpr sampler linearSampler(coord::pixel, filter::linear, address::clamp_to_edge);
         half4 center = scene.read(uint2(p.xy));
         // Preserve the original multisample coverage at the cutaway silhouette.
@@ -141,6 +142,7 @@ final class FinishPass {
                         + scene.sample(linearSampler, p.xy - delta);
         half3 color = mix(center.rgb, neighbors.rgb / max(neighbors.a, 0.01h), 0.53h);
         half3 halo = glow.sample(linearSampler, p.xy * 0.25).rgb;
+        color += half3(0.10h, 0.14h, 0.21h) * half(flash);
         return half4(color + (1.0h - color) * halo * half(settings.z), center.a);
     }
     """

@@ -7,12 +7,12 @@ import simd
 /// swatches for cut edges, the window reveal and the stepped wooden frame.
 struct Shell {
     typealias Point = SIMD3<Float>
-    private static let width = 256
+    static let width = 256
     private let height: Int
     private var vertices: [Point] = []
     private var uv: [SIMD2<Float>] = []
     private var indices: [UInt32] = []
-    private var pixels: [UInt8]
+    private(set) var pixels: [UInt8]
     private let light: Daylight
 
     private init(height: Int, light: Daylight) {
@@ -22,6 +22,10 @@ struct Shell {
     }
 
     @MainActor static func floor(_ light: Daylight) throws -> Entity {
+        try floorMesh(light).model("Floor")
+    }
+
+    static func floorMesh(_ light: Daylight) -> Shell {
         var shell = Shell(height: width, light: light)
         let s = RoomLayout.halfSize
         shell.paint { u, v in light.floor(x: (2 * u - 1) * s, z: (2 * v - 1) * s) }
@@ -29,10 +33,10 @@ struct Shell {
                     from: [0, 0], to: [1, 1])
         shell.box([0, -0.07, 0], [2*s, 0.14, 2*s], 0xB55B26, mapped: .top)
         shell.box([0, -0.148, 0], [2*s - 0.05, 0.018, 2*s - 0.05], 0x8B452F)
-        return try shell.model("Floor")
+        return shell
     }
 
-    @MainActor static func wall(_ wall: Wall, light: Daylight) throws -> Entity {
+    static func wallMesh(_ wall: Wall, light: Daylight) -> Shell {
         var shell = Shell(height: 164, light: light)
         let s = RoomLayout.halfSize, h = RoomLayout.wallHeight
         let opening = light.windows.first { $0.wall == wall }
@@ -55,13 +59,23 @@ struct Shell {
         } else {
             shell.section(-s, s, 0, h)
         }
-        let model = try shell.model(wall.rawValue)
+        return shell
+    }
+
+    static func cornerMesh(_ light: Daylight) -> Shell {
+        let s = RoomLayout.halfSize, h = RoomLayout.wallHeight
+        var corner = Shell(height: 1, light: light)
+        corner.box([s + 0.07, h / 2, -0.07], [0.14, h, 0.14], 0xEEAF75)
+        return corner
+    }
+
+    @MainActor static func wall(_ wall: Wall, light: Daylight) throws -> Entity {
+        let s = RoomLayout.halfSize
+        let model = try wallMesh(wall, light: light).model(wall.rawValue)
         model.position = wall == .left ? [-s, 0, 0] : [0, 0, -s]
         if wall == .left {
             model.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
-            // Close the square where the two wall thicknesses meet.
-            var corner = Shell(height: 1, light: light)
-            corner.box([s + 0.07, h / 2, -0.07], [0.14, h, 0.14], 0xEEAF75)
+            let corner = cornerMesh(light)
             model.addChild(try corner.model("Corner"))
         }
         return model
@@ -91,6 +105,10 @@ struct Shell {
 
     /// The print, paper edge and four pieces of tape form a single movable object.
     @MainActor static func poster(_ light: Daylight, item: RoomItem) throws -> Entity {
+        try posterMesh(light, item: item).model(ItemKind.poster.title)
+    }
+
+    static func posterMesh(_ light: Daylight, item: RoomItem) -> Shell {
         var paper = Shell(height: 288, light: light)
         let x: Float = 0.50, y: Float = 0.60
         paper.paint { a, b in
@@ -116,7 +134,7 @@ struct Shell {
                 paper.uv += Array(repeating: [240.5, 0.5], count: 4)
             }
         }
-        return try paper.model(ItemKind.poster.title)
+        return paper
     }
 
     private static func printColor(x: Float, y: Float) -> Point {

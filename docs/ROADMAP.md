@@ -47,9 +47,10 @@ Use a focused branch and PR for each stage. Run the relevant checks, merge on Gi
 
 ## 5. Living environment
 
-Connect time, weather, the cache and location controls. Animate the city and room. Add rare events, fixed presets and accelerated time.
-
-**Check** — exercise seasonal transitions, polar day and night, daylight saving changes, offline starts, stale data, denied location, manual overrides and long hidden intervals. Verify that rain stays outside and stops when the last window is removed.
+- [x] Drive sunlight, indirect light and city colors from live, fixed and accelerated clocks.
+- [x] Add opt-in weather, city search, a single location fix, per-location caching and independent weather overrides.
+- [x] Animate the skyline, precipitation, wind, dust, steam, computer and occasional events.
+- [x] Exercise polar dates, seasonal daylight, DST, stale responses, denial, long hidden intervals and moving or removing windows. See [Stage 5 results](STAGE-5.md).
 
 ## 6. Interaction and pet
 
