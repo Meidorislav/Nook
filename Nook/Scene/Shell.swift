@@ -84,17 +84,22 @@ struct Shell {
         box([x, y - 0.03, 0.022], [w + 0.17, 0.065, 0.13], 0xFFE0AF)
         box([x, y + h/2, 0.012], [0.074, h, 0.068], 0x956464)
         box([x - 0.019, y + h/2, 0.051], [0.034, h, 0.015], 0xFFDB94)
+        box([x, y + 0.99, 0.016], [w, 0.042, 0.038], 0x7B5151)
+        box([x, y + 1.003, 0.037], [w, 0.012, 0.008], 0xFFCE8D)
         box([x, y + h/2 - 0.04, 0.07], [0.09, 0.16, 0.04], 0xBD7940)
     }
 
     /// The print, paper edge and four pieces of tape form a single movable object.
-    @MainActor static func poster(_ light: Daylight) throws -> Entity {
+    @MainActor static func poster(_ light: Daylight, item: RoomItem) throws -> Entity {
         var paper = Shell(height: 288, light: light)
         let x: Float = 0.50, y: Float = 0.60
         paper.paint { a, b in
             let ink = printColor(x: (a - 0.5) * 1.06, y: (0.5 - b) * 1.26)
             let fade = 0.97 + 0.035 * sin(18 * a + 8 * b) * cos(15 * b) - 0.09 * b
-            return ink * (0.55 + 0.45 * light.strength) * fade
+            let side = (a - 0.5) * 2 * x
+            let offset = item.wall == .left ? Point(0.01, 0, -side) : Point(side, 0, 0.01)
+            let p = item.position + offset + Point(0, (0.5 - b) * 2 * y, 0)
+            return (light.illuminate(ink, at: p, sunScale: 0.55) + ink * (0.22 * (1 - light.strength))) * fade
         }
         paper.box([0, 0, 0.006], [2*x, 2*y, 0.009], 0xA45B39, mapped: .front)
         paper.panel([-x,y,0.011], [-x,-y,0.011], [x,-y,0.011], [x,y,0.011],
@@ -163,7 +168,7 @@ struct Shell {
         let a = p-x-y-z, b = p+x-y-z, c = p+x-y+z, d = p-x-y+z
         let e = p-x+y-z, f = p+x+y-z, g = p+x+y+z, h = p-x+y+z
         let tint = Point(Float(hex >> 16), Float((hex >> 8) & 255), Float(hex & 255))
-        let base = light.windows.isEmpty ? tint * Point(0.47, 0.55, 0.82) : tint
+        let base = tint * light.trim
         let faces: [([Point], Float)] = [
             ([e,h,g,f], 1.12), ([a,b,c,d], 0.42), ([d,c,g,h], 0.91),
             ([b,a,e,f], 0.53), ([a,d,h,e], 0.61), ([c,b,f,g], 0.71)

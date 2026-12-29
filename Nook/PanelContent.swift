@@ -14,8 +14,7 @@ struct PanelContent: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                LinearGradient(colors: [Color(red: 0.46, green: 0.52, blue: 0.93),
-                                        Color(red: 0.65, green: 0.80, blue: 1)],
+                LinearGradient(colors: controls.lighting.backdrop,
                                startPoint: .topTrailing, endPoint: .bottomLeading)
                 CanvasView(room: room)
                 if let problem = controls.problem {
@@ -36,6 +35,26 @@ struct PanelContent: View {
                         icon("square.stack", "Layouts") { controls.dialog = .layouts }
                     }
                     Spacer()
+                    Menu {
+                        Picker("Lighting", selection: Binding(get: { controls.lighting },
+                                                              set: { controls.setLighting($0) })) {
+                            ForEach(LightingPreset.allCases, id: \.self) { preset in
+                                Label(preset.title, systemImage: preset.symbol).tag(preset)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: controls.lighting.symbol)
+                            .font(.system(size: 15, weight: .medium))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .frame(width: 32, height: 32)
+                    .background(.regularMaterial, in: Circle())
+                    .contentShape(Circle())
+                    .accessibilityLabel("Lighting")
+                    .help("Lighting · " + controls.lighting.title)
                     icon(controls.pinned ? "pin.fill" : "pin",
                          controls.pinned ? "Unpin window" : "Pin window") { controls.pinned.toggle() }
                 }
@@ -157,7 +176,7 @@ struct PanelContent: View {
             Menu {
                 catalog("Furniture", [.desk, .nightstand, .chair, .plant, .bed, .rug])
                 catalog("Workstation", [.monitor, .tower, .deskLamp, .deskMat, .mouse, .keyboard])
-                catalog("Decor", [.mug, .books, .headphones, .succulent, .bedsideLamp])
+                catalog("Decor", [.cat, .mug, .books, .headphones, .succulent, .bedsideLamp])
                 catalog("Bedding", [.mattress, .pillow, .duvet])
                 Divider()
                 Button("Window") { controls.add(.window) }

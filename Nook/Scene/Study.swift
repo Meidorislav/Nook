@@ -10,8 +10,17 @@ enum Study {
     typealias Point = SIMD3<Float>
 
     static func make(_ kind: ItemKind, daylight: Float, children: [RoomItem] = []) throws -> Entity {
+        let mesh = try geometry(kind, daylight: daylight)
+        let model = try mesh.model(name: kind.title, children: children)
+        model.scale = .init(repeating: kind.scale)
+        model.name = kind.title
+        return model
+    }
+
+    static func geometry(_ kind: ItemKind, daylight: Float) throws -> StudyMesh {
         let mesh = StudyMesh(daylight: daylight)
         switch kind {
+        case .cat: return SleepingCat.mesh(daylight: daylight)
         case .desk: desk(mesh)
         case .monitor: monitor(mesh)
         case .tower: tower(mesh)
@@ -31,10 +40,7 @@ enum Study {
         case .rug: rug(mesh)
         default: throw CocoaError(.coderInvalidValue)
         }
-        let model = try mesh.model(name: kind.title, children: children)
-        model.scale = .init(repeating: kind.scale)
-        model.name = kind.title
-        return model
+        return mesh
     }
 
     private static func desk(_ m: StudyMesh) {

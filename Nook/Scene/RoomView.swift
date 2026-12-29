@@ -23,6 +23,7 @@ struct FrameClock {
 @MainActor
 final class RoomView: MTKView, MTKViewDelegate {
     private var renderer: RealityRenderer?
+    private var finish: FinishPass?
     private let camera = Entity()
     private var orbit = OrbitCamera.room
     private var zoom: Float = 1
@@ -54,7 +55,7 @@ final class RoomView: MTKView, MTKViewDelegate {
     func setRunning(_ active: Bool) {
         guard active != clock.running else { return }
         if active && renderer == nil {
-            guard device != nil else {
+            guard let device else {
                 onFailure?("Metal is unavailable on this Mac.")
                 return
             }
@@ -68,6 +69,8 @@ final class RoomView: MTKView, MTKViewDelegate {
                 scene.entities.append(contentsOf: [camera, room.root])
                 scene.activeCamera = camera
                 renderer = scene
+                finish = try? FinishPass(device: device)
+                if finish == nil { logger.warning("Rendering without the optional Metal finish pass.") }
             } catch {
                 onFailure?(error.localizedDescription)
                 return
@@ -86,10 +89,14 @@ final class RoomView: MTKView, MTKViewDelegate {
         guard let renderer, let dt = clock.step(at: CACurrentMediaTime()),
               let drawable = currentDrawable else { return }
         do {
-            let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: drawable.texture))
-            try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, whenScheduled: { _ in
-                drawable.present()
-            })
+            let finished = try finish?.draw(renderer, deltaTime: dt, drawable: drawable,
+                                            preset: controls?.lighting ?? .morning)
+            if finished != true {
+                let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: drawable.texture))
+                try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, whenScheduled: { _ in
+                    drawable.present()
+                })
+            }
             submissions += 1
         } catch {
             setRunning(false)
@@ -113,7 +120,7 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     func refresh(_ layout: RoomLayout) throws {
-        try room.display(layout, orbit: orbit)
+        try room.display(layout, orbit: orbit, preset: controls?.lighting ?? .morning)
     }
 
     func highlight(_ item: RoomItem?) { room.preview(item) }

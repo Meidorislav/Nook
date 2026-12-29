@@ -7,11 +7,12 @@ enum Wall: String, Codable, CaseIterable {
 enum ItemKind: String, Codable, CaseIterable {
     case desk, chair, plant, bed, nightstand, rug, window
 
-    case poster, monitor, tower, deskLamp, keyboard, mouse, deskMat, mug
+    case cat, poster, monitor, tower, deskLamp, keyboard, mouse, deskMat, mug
     case bedsideLamp, mattress, pillow, duvet, books, headphones, succulent
 
     var title: String {
         switch self {
+        case .cat: "Sleeping cat"
         case .tower: "PC tower"
         case .deskLamp: "Desk lamp"
         case .deskMat: "Desk mat"
@@ -25,15 +26,16 @@ enum ItemKind: String, Codable, CaseIterable {
     var mounted: Bool { self == .window || self == .poster }
     var margin: Float { self == .window ? RoomLayout.trim : 0.02 }
     var floorItem: Bool {
-        [.desk, .chair, .plant, .bed, .rug, .nightstand, .tower, .pillow, .books,
+        [.cat, .desk, .chair, .plant, .bed, .rug, .nightstand, .tower, .pillow, .books,
          .headphones, .succulent, .mug, .bedsideLamp].contains(self)
     }
 
     func fits(on support: ItemKind) -> Bool {
         switch support {
+        case .rug: self == .cat
         case .desk, .nightstand:
             [.monitor, .deskLamp, .deskMat, .keyboard, .mouse, .mug, .bedsideLamp,
-             .books, .headphones, .succulent].contains(self) || (self == .tower && support == .desk)
+             .books, .headphones, .succulent].contains(self) || ((self == .tower || self == .cat) && support == .desk)
         case .deskMat: [.keyboard, .mouse, .mug, .books, .headphones, .succulent].contains(self)
         case .bed: self == .mattress
         case .mattress: self == .duvet || self == .pillow
@@ -44,6 +46,7 @@ enum ItemKind: String, Codable, CaseIterable {
 
     private var size: (width: Float, depth: Float, height: Float) {
         switch self {
+        case .cat:        (0.96, 0.70, 0.38)
         case .desk:       (1.72, 0.75, 0.77)
         case .chair:      (0.64, 0.64, 1.04)
         case .plant:      (0.52, 0.52, 1.43)
@@ -78,7 +81,7 @@ enum ItemKind: String, Codable, CaseIterable {
         case .bed, .mattress, .pillow, .duvet: 1.08
         case .nightstand, .bedsideLamp: 1.09
         case .rug: 1.15
-        case .window, .poster, .books, .headphones, .succulent: 1
+        case .cat, .window, .poster, .books, .headphones, .succulent: 1
         }
     }
 

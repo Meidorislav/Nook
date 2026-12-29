@@ -5,9 +5,17 @@ import simd
 
 final class StudyMesh {
     typealias Point = SIMD3<Float>
-    private var vertices: [Point] = []
-    private var indices: [UInt32] = []
+    private(set) var vertices: [Point] = []
+    private(set) var indices: [UInt32] = []
     private var uv: [SIMD2<Float>] = []
+    private(set) var faces: [Facet] = []
+    private(set) var topStart: Int?
+    struct Facet {
+        let range: Range<Int>
+        let color: Point
+        let shade: Float
+        let emissive: Bool
+    }
     private var palette: [Int: Float] = [:]
     private var pixels: [UInt8] = []
 
@@ -41,6 +49,9 @@ final class StudyMesh {
     func face(_ points: [Point], _ rgb: Int, shade: Float = 0.85) {
         let start = UInt32(vertices.count)
         let offset = swatch(rgb)
+        let color = Point(Float(rgb >> 16), Float((rgb >> 8) & 255), Float(rgb & 255))
+        faces.append(Facet(range: vertices.count..<(vertices.count + points.count), color: color,
+                           shade: shade, emissive: emissive))
         for p in points {
             vertices.append(p)
             let value = emissive ? 1 : shade + (p.y - 0.65) * 0.22 + p.x * 0.17 - p.z * 0.10
@@ -103,6 +114,7 @@ final class StudyMesh {
         if let surface {
             let left: Float = 0.5, right = Float(StudyTexture.width) - 0.5
             self.surface = surface
+            topStart = first
             let top: Float = 1.5, bottom = Float(surface.rows) + 0.5
             uv.replaceSubrange(first..., with: [[left, top], [left, bottom], [right, bottom], [right, top]])
         }
@@ -151,9 +163,23 @@ final class StudyMesh {
     }
 
     @MainActor
-    func model(name: String, children: [RoomItem]) throws -> ModelEntity {
-        let width = StudyTexture.width, height = 1 + (surface?.rows ?? 0)
-        let atlas = StudyTexture.bake(palette: pixels, surface: surface, daylight: daylight, children: children)
+    func model(name: String, children: [RoomItem], lighting: SurfaceLight? = nil) throws -> ModelEntity {
+        let width = StudyTexture.width
+        var atlas = StudyTexture.bake(palette: pixels, surface: surface, daylight: lighting?.light.strength ?? daylight,
+                                      children: children, lighting: lighting)
+        var uv = self.uv
+        if let lighting {
+            if let surface, let topStart {
+                // Inset the painted top by half a pixel to keep MSAA edge
+                // samples within the atlas on long, grazing silhouettes.
+                for i in topStart..<(topStart + 4) {
+                    uv[i].x = min(Float(width) - 1, max(1, uv[i].x))
+                    uv[i].y = min(Float(surface.rows), max(2, uv[i].y))
+                }
+            }
+            lighting.paint(self, pixels: &atlas, coordinates: &uv)
+        }
+        let height = atlas.count / (width * 4)
         guard let provider = CGDataProvider(data: Data(atlas) as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                                   bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),

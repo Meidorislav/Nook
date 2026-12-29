@@ -9,6 +9,7 @@ final class RoomScene {
     private(set) var cities: [Wall: City] = [:]
     private var surfaces = Entity()
     private var prototypes: [ItemKind: Entity] = [:]
+    private var geometry: [ItemKind: StudyMesh] = [:]
     private var lighting: Daylight?
     private var walls: [Wall: Entity] = [:]
     private let outline = Entity()
@@ -16,46 +17,78 @@ final class RoomScene {
 
     /// Build resources before modifying the visible graph. A failed edit leaves
     /// the previous room and its history intact.
-    func display(_ layout: RoomLayout, orbit: OrbitCamera) throws {
+    func display(_ layout: RoomLayout, orbit: OrbitCamera, preset: LightingPreset = .morning) throws {
         try layout.validate()
-        let light = Daylight(layout)
+        var light = Daylight(layout, preset: preset)
+        var library = prototypes
+        let objectsToLight = layout.items.enumerated().filter { !$0.element.kind.mounted }
+        for (index, item) in objectsToLight {
+            let pose = layout.pose(of: item)
+            let kind = item.kind
+            func world(_ p: SIMD3<Float>) -> SIMD3<Float> {
+                let v = Pose.rotate(p.x, p.z, turns: pose.turns)
+                return [pose.x + v.x, pose.y + p.y, pose.z + v.y]
+            }
+            if [.books, .headphones, .succulent].contains(kind) {
+                if library[kind] == nil {
+                    library[kind] = try Decor.make(kind, daylight: 1)
+                }
+                if let source = library[kind], light.strength > 0 {
+                    func cast(_ entity: Entity) {
+                        if let model = entity.components[ModelComponent.self] {
+                            for mesh in model.mesh.contents.models {
+                                for part in mesh.parts {
+                                    guard let indices = part.triangleIndices else { continue }
+                                    let points = part.positions.map { world(entity.convert(position: $0, to: nil)) }
+                                    light.cast(points, indices: Array(indices), owner: index)
+                                }
+                            }
+                        }
+                        for child in entity.children { cast(child) }
+                    }
+                    cast(source)
+                }
+            } else {
+                let mesh = try geometry[kind] ?? Study.geometry(kind, daylight: 1)
+                geometry[kind] = mesh
+                if light.strength > 0 && kind != .rug {
+                    light.cast(mesh.vertices.map { world($0 * kind.scale) }, indices: mesh.indices, owner: index)
+                }
+            }
+        }
+
         let shell = Entity()
         shell.addChild(try Shell.floor(light))
         var views: [Wall: City] = [:]
-        // Chairs, plants and beds only affect floor contacts. A light or
-        // opening change also affects the illumination on the opposite wall.
         var panels = walls
-        if lighting?.windows != light.windows || lighting?.lamps != light.lamps {
+        // Every sunlit object can cast a silhouette on the opposite wall.
+        if !light.canReuseWalls(from: lighting) {
             for wall in Wall.allCases { panels[wall] = try Shell.wall(wall, light: light) }
         }
-        for wall in Wall.allCases {
-            if light.windows.contains(where: { $0.wall == wall }) {
-                let city = try cities[wall] ?? City()
-                views[wall] = city
-            }
+        for wall in Wall.allCases where light.windows.contains(where: { $0.wall == wall }) {
+            let retained = cities[wall]?.preset == preset ? cities[wall] : nil
+            views[wall] = try retained ?? City(preset: preset)
         }
         var models: [UUID: Entity] = [:]
-        var library = lighting?.strength == light.strength ? prototypes : [:]
-        for item in layout.items where item.kind != .window {
-            let children = layout.items.filter {
-                item.kind != .books && $0.parentID == item.id && $0.kind != .tower
-            }
+        for (index, item) in layout.items.enumerated() where item.kind != .window {
             let model: Entity
-            if children.isEmpty, let prototype = library[item.kind] {
-                model = prototype.clone(recursive: true)
+            let surface = SurfaceLight(light: light, pose: layout.pose(of: item), kind: item.kind, receiver: index)
+            if let source = library[item.kind] {
+                model = Entity()
+                model.name = item.kind.title
+                let child = source.clone(recursive: true)
+                let sample = surface.sample([174, 174, 174], at: [0, item.kind.height / 2, 0])
+                Decor.tint(child, sample: sample)
+                model.addChild(child)
+            } else if item.kind == .poster {
+                model = try Shell.poster(light, item: item)
+            } else if let mesh = geometry[item.kind] {
+                let children = layout.items.filter { $0.parentID == item.id && $0.kind != .tower }
+                model = try mesh.model(name: item.kind.title, children: children, lighting: surface)
+                model.scale = .init(repeating: item.kind.scale)
+                model.name = item.kind.title
             } else {
-                switch item.kind {
-                case .poster:
-                    model = try Shell.poster(light)
-                case .books, .headphones, .succulent:
-                    // Keep the USD root transform, including the Z-up conversion.
-                    model = Entity()
-                    model.name = item.kind.title
-                    model.addChild(try Decor.make(item.kind, daylight: light.strength))
-                default:
-                    model = try Study.make(item.kind, daylight: light.strength, children: children)
-                }
-                if children.isEmpty { library[item.kind] = model.clone(recursive: true) }
+                throw LayoutError.missingItem(item.kind.title)
             }
             let transform = layout.transform(item)
             model.orientation = simd_quatf(angle: transform.angle, axis: [0, 1, 0])
