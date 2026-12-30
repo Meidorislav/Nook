@@ -2,11 +2,13 @@
 
 A small 3D programmer’s apartment for the macOS menu bar, built with AppKit, SwiftUI, RealityKit and MetalKit.
 
-**Stage 5 · Living environment.** Follow the daylight in your city or watch a day pass in four minutes. Clouds drift over the skyline, raindrops slide down the glass and steam curls over a cup of coffee. Move the window to bring the light and city view to another wall.
+**Stage 6 · Meet the cat.** A ginger tabby sleeps on the rug, wakes up to play and finds a way onto the bed. Move the desk away from the window and the cat can climb onto the sill to watch the rain.
 
-| Morning | Sunset | Rainy night |
+| Morning | Say hello | Rain at the window |
 | --- | --- | --- |
-| ![Sunlit room with a sleeping tabby](docs/screenshots/stage-5-morning.png) | ![Golden light on the right wall](docs/screenshots/stage-5-sunset.png) | ![Warm desk lamp and neon city through rain](docs/screenshots/stage-5-rainy-night.png) |
+| ![Starter room](docs/screenshots/stage-6-room.png) | ![Ginger tabby looking toward the camera](docs/screenshots/stage-6-hello.png) | ![Cat beside rain on the glass](docs/screenshots/stage-6-window-detail.png) |
+
+[Download a macOS preview](https://github.com/Meidorislav/Nook/releases) or build from source. Preview builds are ad hoc signed and lack Apple notarization. macOS may block a downloaded app.
 
 ## Run on macOS
 
@@ -24,6 +26,19 @@ open .build/xcode/Build/Products/Release/Nook.app --args --show
 - Use the sun icon beside the pin for **Morning**, **Sunset** and **Rainy night**. Choose **Live time & automatic weather** to clear these overrides.
 - Use the gear for 400, 480 or 560 pt panels and 30 or 60 fps. Display choices last until quit.
 
+## Meet the cat
+
+- If the room has no cat, click the paw to add one. Hover near the cat to catch its eye. Click to say hello or double-click to follow. Pinch to frame a close-up.
+- Open the paw menu for **Play**, **Explore**, **Nap at home**, **Visit** and **Coat**. Choose ginger, silver or tuxedo. With several cats, choose which one explores. The others rest.
+- **Visit** lists reachable surfaces. Keep space beside a chair for takeoff and clear the landing area. The starter desk occupies the windowsill. Moving it can give the cat a new view.
+- Switch to Edit to move the cat’s home. Its travels leave your saved layout untouched.
+
+## Switches
+
+Click a lamp to switch it on or off. Click the monitor to cycle through code, a sunset and sleep. Add a **Turntable** from **Decor** and click to start or stop the record. Playback is silent.
+
+Select a window in Edit and open the center menu to add **Curtains** or **String lights**. In the regular view, click the fabric to draw it or the strand to cycle between warm, colorful and off. These attachments move with the window. Switch positions last for the current room session.
+
 ## Time and weather
 
 Click the weather or clock along the bottom edge. Choose **Live** to follow the clock, **Fixed** to scrub through a day or **Demo ×360** to speed up time. Weather can follow the selected city or stay on any of eight conditions. Strong wind works independently. Storm lighting is opt-in. Pause room and city motion to keep the view still while the clock runs.
@@ -37,7 +52,7 @@ Weather scenes interpret data from [Open-Meteo](https://open-meteo.com/). City n
 Click the pencil, then drag an object or pick it from the center menu. Drag empty space to orbit. The outline turns red when a placement is invalid. Press Escape during a drag to cancel.
 
 - Choose **Add** for furniture, workstation parts, decor, bedding, windows and posters. Select a surface first to try placing an item there. Select a book before adding another to stack them.
-- A sleeping cat rests on the starter rug. In an existing room, use **Add → Decor → Sleeping cat**. Place it on the rug, a clear desk or the floor.
+- Choose **Add → Decor → Cat** to place another cat on a rug, a clear desk or the floor.
 - Drag an item to a compatible surface or choose **Move to** from the center menu. Use **Nudge** or the arrow keys for fine adjustments. Attached items move in 1 cm steps along their support. Floor and wall items move in 5 cm steps.
 - Drag a desk to carry its contents. Hold **Option** while starting a drag on any accessory to move its entire group. Move the desk mat alone to carry just the objects on it.
 - Rotate furniture in quarter turns. Mattresses and duvets snap to matching supports and turn in half turns when clear. Move a window or poster along the wall, drag across the corner or use the two arrows to switch walls. Each wall fits one window.
@@ -55,7 +70,7 @@ xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Debug \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode test
 ```
 
-For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 5 results](docs/STAGE-5.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
+For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 6 results](docs/STAGE-6.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
 
 ## Concept art
 

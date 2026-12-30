@@ -1,8 +1,16 @@
 # Rendering Nook on macOS
 
-**Stage 5** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates light maps when the layout or daylight changes. MetalKit controls frame pacing and gives us an explicit pause. Metal filters and composites the resulting frame before SwiftUI adds the controls.
+**Stage 6** uses [RealityRenderer](https://developer.apple.com/documentation/realitykit/realityrenderer) in an `MTKView` on Apple silicon with a macOS 15 deployment target. RealityKit owns the scene, materials and projection. Nook generates light maps when the layout or daylight changes. MetalKit controls frame pacing and gives us an explicit pause. Metal filters and composites the resulting frame before SwiftUI adds the controls.
 
 Stage 0 checks covered Apple’s documentation and the declarations in `RealityKit.swiftinterface`, `RealityFoundation.swiftinterface` and `MTKView.h` from the macOS 26.5 SDK. On the Mac running macOS 26.7.3, the active developer directory pointed to Command Line Tools. `xcrun` could locate neither `metal` nor `xctrace`. Full Xcode and Metal tools were installed for [Stage 1](STAGE-1.md). The [room captures](STAGE-2.md) and [USDZ calibration](FIXTURE.md) cover the initial scene and import path. The [Stage 3 comparison](STAGE-3.md) shows the first production USDZ models in the native panel. Sustained profiling remains open.
+
+## Stage 6 implementation
+
+[CatRig](../Nook/Scene/CatRig.swift) blends joint poses and writes 1,238 triangles into a single reusable RealityKit low-level mesh. The spine, feet, tail, muzzle and eyelids share a coat palette. Facet orientation selects brightness along each color ramp. A sample at the moving cat tints the result. A separate feathered contact shadow fades in flight. The cat is excluded from static light maps so the rug stays clear when it walks away.
+
+[WindowDressing](../Nook/Scene/WindowDressing.swift) animates the pleats and light strand in opening coordinates. Covered windows retain their wall cutouts and cities but stop contributing sunlight, projected shadows and exterior spill. A ledge extends up to 52 cm where furniture permits. Its rendered depth also drives navigation.
+
+The turntable carries record angle and arm position across scene rebuilds. The platter turns once every 1.8 seconds. Lamps and monitor variants change both the visible mesh and the local lighting used by subsequent background bakes.
 
 ## Stage 5 implementation
 

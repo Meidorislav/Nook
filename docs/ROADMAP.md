@@ -1,6 +1,6 @@
 # Nook roadmap
 
-**Current stage — 4.** See [lighting comparisons](STAGE-4.md), [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
+**Current stage — 6.** See [cat and interaction checks](STAGE-6.md), [environment captures](STAGE-5.md), [lighting comparisons](STAGE-4.md), [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
 
 Use a focused branch and PR for each stage. Run the relevant checks, merge on GitHub with a merge commit and verify that the branch tip is part of main.
 
@@ -54,9 +54,10 @@ Use a focused branch and PR for each stage. Run the relevant checks, merge on Gi
 
 ## 6. Interaction and pet
 
-Complete camera gestures, hover, object interactions, the cat rig and autonomous movement. Keep editing and viewing input separate.
-
-**Check** — test all state transitions with reproducible random seeds, obstructed paths, unreachable perches, moving furniture and removing a support. Capture real movement at target frame rates.
+- [x] Add pointer-centered zoom, follow mode, live picking and hover. Reserve placement for Edit.
+- [x] Switch individual lamps, monitor images, record players, curtains and string lights.
+- [x] Animate the cat, vary its coat and plan movement from the current layout.
+- [x] Exercise seeded behavior, blocked paths, unreachable perches, moving furniture and removed supports. [Stage 6 checks](STAGE-6.md) include movement captures and frame counts.
 
 ## 7. System features and personalization
 
