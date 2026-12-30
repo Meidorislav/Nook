@@ -49,6 +49,7 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func preparePanel() {
         panel.title = "Nook"
         panel.delegate = self
+        panel.acceptsMouseMovedEvents = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

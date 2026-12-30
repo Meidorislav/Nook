@@ -44,13 +44,12 @@ enum StudyTexture {
         let rounded: Bool
         let glow: SIMD2<Float>?
 
-        init(_ child: RoomItem) {
+        init(_ child: RoomItem, enabled: Bool) {
             var half = SIMD2(child.kind.width, child.kind.depth) / 2
             var offset = SIMD2<Float>.zero
             var lamp: SIMD2<Float>?
             switch child.kind {
             case .monitor: half.x *= 0.38
-            case .cat: half *= 1.15
             case .mug:
                 half.x *= 0.64
                 offset.x = -0.035
@@ -68,11 +67,11 @@ enum StudyTexture {
             }
             let position = SIMD2(child.x, child.z)
             center = position + rotate(offset)
-            glow = lamp.map { position + rotate($0) }
+            glow = enabled ? lamp.map { position + rotate($0) } : nil
             halfExtent = child.turns.isMultiple(of: 2) ? half : SIMD2(half.y, half.x)
-            rounded = [.cat, .mug, .succulent, .mouse, .pillow, .headphones].contains(child.kind)
+            rounded = [.mug, .succulent, .mouse, .pillow, .headphones].contains(child.kind)
             radius = min(0.105, 0.027 + child.kind.height * 0.12)
-            strength = child.kind == .deskMat ? 0.36 : child.kind == .cat ? 0.94 : 0.72
+            strength = child.kind == .deskMat ? 0.36 : 0.72
         }
 
         func shadow(at p: SIMD2<Float>) -> Float {
@@ -95,7 +94,9 @@ enum StudyTexture {
         guard let surface else { return pixels }
         let widthMeters = surface == .rug ? 1.56 * surface.kind.scale : surface.kind.width
         let dimensions = SIMD2(widthMeters, surface.kind.depth)
-        let contacts = children.filter { $0.kind != .tower }.map(Contact.init)
+        let contacts = children.filter { $0.kind != .tower && $0.kind != .cat }.map {
+            Contact($0, enabled: lighting?.light.switches.off.contains($0.id) != true)
+        }
         for row in 0..<surface.rows {
             let z = Float(row) / Float(surface.rows - 1) - 0.5
             for column in 0..<width {

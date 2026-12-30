@@ -31,6 +31,11 @@ struct PanelContent: View {
                     }
                     .disabled(controls.readOnly)
                     icon("arrow.counterclockwise", "Reset view") { room.reset() }
+                    if !controls.editing, let pet = controls.pet {
+                        PetMenu(controls: controls, room: room, pet: pet)
+                    } else if !controls.editing && !controls.readOnly {
+                        icon("pawprint", "Add cat") { controls.inviteCat() }
+                    }
                     if controls.editing || controls.readOnly {
                         icon("square.stack", "Layouts") { controls.dialog = .layouts }
                     }
@@ -154,6 +159,10 @@ struct PanelContent: View {
     }
 
     @ViewBuilder private func destinations(_ item: RoomItem) -> some View {
+        if item.kind == .window {
+            Toggle("Curtains", isOn: accessory(item, \.curtains))
+            Toggle("String lights", isOn: accessory(item, \.stringLights))
+        }
         if let parent = controls.layout.item(item.parentID) {
             Button("Select " + name(parent)) { controls.select(parent.id) }
         }
@@ -181,12 +190,20 @@ struct PanelContent: View {
         }
     }
 
+    private func accessory(_ item: RoomItem, _ key: WritableKeyPath<RoomItem, Bool?>) -> Binding<Bool> {
+        Binding(get: { controls.layout.item(item.id)?[keyPath: key] == true }, set: { enabled in
+            guard var current = controls.layout.item(item.id) else { return }
+            current[keyPath: key] = enabled ? true : nil
+            controls.move(current)
+        })
+    }
+
     private var editor: some View {
         HStack(spacing: 5) {
             Menu {
                 catalog("Furniture", [.desk, .nightstand, .chair, .plant, .bed, .rug])
                 catalog("Workstation", [.monitor, .tower, .deskLamp, .deskMat, .mouse, .keyboard])
-                catalog("Decor", [.cat, .mug, .books, .headphones, .succulent, .bedsideLamp])
+                catalog("Decor", [.cat, .mug, .books, .headphones, .turntable, .succulent, .bedsideLamp])
                 catalog("Bedding", [.mattress, .pillow, .duvet])
                 Divider()
                 Button("Window") { controls.add(.window) }

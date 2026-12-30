@@ -6,6 +6,9 @@ final class Controls: ObservableObject {
     let environment = RoomEnvironment()
     @Published var dialog: Dialog?
     @Published private(set) var lighting: LightingPreset = .morning
+    @Published private(set) var switches = RoomSwitches()
+    @Published var following = false
+    @Published var petID: UUID?
     @Published var pinned = false
     @Published var problem: String?
     @Published var visible = false
@@ -40,7 +43,12 @@ final class Controls: ObservableObject {
     func switchRoom(to store: LayoutStore) throws {
         guard saveError == nil || readOnly else { throw RoomLibrary.Failure.unsaved }
         let loaded = try store.load()
-        try refresh(loaded)
+        let previous = switches
+        switches = RoomSwitches()
+        do { try refresh(loaded) }
+        catch { switches = previous; throw error }
+        petID = nil
+        following = false
         history = LayoutHistory(loaded)
         readOnly = false
         saveError = nil
@@ -49,6 +57,46 @@ final class Controls: ObservableObject {
 
     var layout: RoomLayout { history.current }
     var selected: RoomItem? { layout.items.first { $0.id == selection } }
+
+    var pet: RoomItem? {
+        let pets = layout.items.filter { $0.kind == .cat }
+        return pets.first { $0.id == petID } ?? pets.first
+    }
+
+    func activate(_ id: UUID?, window: RoomSwitches.WindowControl? = nil) {
+        guard !editing, dialog == nil else { return }
+        select(id)
+        guard let item = selected else { return }
+        let old = switches
+        switches.activate(item, window: window)
+        guard old != switches else { return }
+        do { try refresh(layout) }
+        catch {
+            switches = old
+            feedback = error.localizedDescription
+        }
+    }
+
+    func inviteCat() {
+        guard !readOnly, !editing, pet == nil else { return }
+        do {
+            let rug = layout.items.first { $0.kind == .rug }
+            let added = try layout.adding(.cat, preferred: rug?.id)
+            guard var item = added.items.last else { return }
+            if let parent = added.item(item.parentID), parent.kind == .rug {
+                var turned = item
+                turned.turns = (4 - parent.turns) % 4
+                if (try? added.replacing(turned).validate()) != nil { item = turned }
+            }
+            commit(added.replacing(item), selecting: item.id, petChange: true)
+        } catch { feedback = error.localizedDescription }
+    }
+
+    func setCoat(_ coat: CatCoat) {
+        guard !readOnly, !editing, var item = pet, coat != (item.coat ?? .ginger) else { return }
+        item.coat = coat
+        commit(replacing(item), selecting: item.id, petChange: true)
+    }
 
     func setLighting(_ preset: LightingPreset) {
         let priorClock = environment.clock
@@ -69,6 +117,7 @@ final class Controls: ObservableObject {
     func toggleEditing() {
         guard !readOnly else { return }
         editing.toggle()
+        if editing { following = false }
         select(editing ? selection : nil)
     }
 
@@ -146,16 +195,16 @@ final class Controls: ObservableObject {
         apply(next, selecting: nil)
     }
 
-    private func commit(_ layout: RoomLayout, selecting id: UUID?) {
+    private func commit(_ layout: RoomLayout, selecting id: UUID?, petChange: Bool = false) {
         var next = history
         do {
             try next.commit(layout)
-            apply(next, selecting: id)
+            apply(next, selecting: id, petChange: petChange)
         } catch { feedback = error.localizedDescription }
     }
 
-    private func apply(_ next: LayoutHistory, selecting id: UUID?) {
-        guard editing, !readOnly else { return }
+    private func apply(_ next: LayoutHistory, selecting id: UUID?, petChange: Bool = false) {
+        guard (editing || petChange), !readOnly else { return }
         do {
             if next.current != layout {
                 try refresh(next.current)

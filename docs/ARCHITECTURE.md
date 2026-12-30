@@ -1,6 +1,6 @@
 # Nook architecture
 
-Stage 5 connects a live environment to independently editable rooms. The design below also covers future pet and system services. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Stage 6 adds a moving cat and interactive objects to independently editable rooms. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -23,9 +23,17 @@ Use the main actor for AppKit, scene mutation and presentation. Use cancellable 
 
 `LayoutStore` upgrades schema 1 in memory. The first save backs up the original bytes. Unknown kinds and future versions block editing. `RoomLibrary` indexes copies by UUID in `Layouts/index.json` and keeps the selected ID in preferences. Archiving changes the index and preserves both room files. The original and active layouts cannot be archived. Switching requires a successful load and render before replacing the history.
 
+## View input and pet simulation
+
+In View, the nearest ray hit wins. The cat’s live box replaces its home box. Chair seats and backrests leave a gap for picking the occupant. A second projection into the window plane separates fabric, glass and lights. `RoomSwitches` tracks controls by UUID, rolls back a failed render and resets on room changes. Opening, turning off or playing an object never adds an undo entry.
+
+[CatNavigation](../Nook/CatNavigation.swift) builds a visibility graph per cat from the committed support poses, obstacles and jump clearances. Reachability starts at home. [CatBrain](../Nook/CatBrain.swift) chooses an action from visible time, weather, attention and a seed. A new command in flight waits for the current landing. A coat change transfers the running simulation to a new rig.
+
+Entering Edit returns the cat to its saved placement and stops camera tracking. Moving a support carries the home with it. Deleting a visited object removes its destinations. Deleting a group that includes a saved cat removes that cat with the group and undo restores it.
+
 ## Lighting lifetime
 
-The lighting picker is a session preference. Changing it rebuilds the scene with the current layout, preserves selection and leaves the document and its history untouched. A failed refresh restores the previous preset. The sleeping cat is an ordinary movable item in schema 2. Existing rooms keep their saved contents.
+The lighting picker is a session preference. Changing it rebuilds the scene with the current layout, preserves selection and leaves the document and its history untouched. A failed refresh restores the previous preset. Schema 2 stores each cat’s home and optional coat. Window curtains and string lights are optional fields on the opening. Existing rooms keep their saved contents.
 
 [Window projections](../Nook/Scene/WindowShadow.swift) and [surface lighting](../Nook/Scene/SurfaceLight.swift) use the same poses as the editor. Only a committed change rebuilds the lighting. During a drag, the preview carries the previous surface colors. The camera changes city parallax independently. [Rendering notes](RENDERING.md) cover the final GPU pass.
 
@@ -54,7 +62,7 @@ Treat a window as a wall opening plus a reusable frame, glass, optional attachme
 2. Split the wall at the sorted edges of its openings. Emit front and back faces only for solid cells, with returns around the openings and matching collision surfaces. Derive UVs from wall coordinates so that plaster stays continuous. Rebuild only affected walls when committing or undoing a move.
 3. Align the frame, glass, curtains and sill with the opening. Clip the city and glass effects to its bounds for the whole camera orbit. Test layered geometry and a window-local city texture with camera-dependent parallax. Outside layers must never leak around the cutaway.
 4. Update sunlight, shadows, rain and light spill. Keep direct light and movable-object shadows out of baked maps. Test for stray light entering from the open sides. Use hidden light blockers or a projected window mask if necessary. After removing the last window retain ambient and local light, stop exterior effects and remove direct window light.
-5. Invalidate lost pet perches and paths. Move the cat to a free reachable floor location before deleting its support. Recompute destinations from the current layout.
+5. Invalidate lost pet perches and paths. Return a visiting cat to its saved home before editing the opening. Recompute destinations from the current layout.
 
 ## Presenting a frame
 
@@ -68,7 +76,7 @@ A borderless NSPanel hosts the SwiftUI overlay and an MTKView. The first renderi
 
 The weather service stores up to eight rounded-coordinate readings in preferences. Selection never reuses a different location's forecast. With no solar events for the date, Nook falls back to local 06:00 and 18:00. `Go offline` removes the entire preference. See [Stage 5](STAGE-5.md) for lifecycle and offline checks.
 
-For future individual light controls, use the same simulation clock. Resolve sunrise and sunset for the selected location's date. Derive lighting from continuous curves, then weather modifiers. An explicit lamp switch wins over automatic lighting. The camera, layout validator, weather mapping and pet state machine must be testable without a GPU. [Platform notes](PLATFORM.md) describe privacy and fallback behavior.
+Individual light controls share the room clock. Resolve sunrise and sunset for the selected location's date. Derive lighting from continuous curves, then weather modifiers. An explicit lamp switch wins over automatic lighting. The camera, layout validator, weather mapping and pet state machine must be testable without a GPU. [Platform notes](PLATFORM.md) describe privacy and fallback behavior.
 
 ## Prototype findings
 

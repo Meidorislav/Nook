@@ -86,10 +86,6 @@ struct SurfaceLight {
                         let bounce = p.y > 0.45 ? Point(0.19, 0.47, 0.20) : Point(0.53, 0.27, 0.04)
                         result += base * bounce * (1 - light.strength)
                     }
-                    if kind == .cat {
-                        // Warm bounced light keeps the ginger coat readable at night.
-                        result += base * Point(0.62, 0.29, 0.05) * (1 - light.strength)
-                    }
                     let pixel = ((row + 1 + y) * width + column + 1 + x) * 4
                     for c in 0...2 { pixels[pixel+c] = UInt8(clamping: Int(result[c])) }
                 }

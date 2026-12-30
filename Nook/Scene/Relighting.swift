@@ -24,16 +24,17 @@ struct LightBake: Sendable {
     }
 
     enum Receiver: Sendable {
-        case floor, wall(Wall), corner, poster(RoomItem)
+        case floor, wall(Wall, Float), corner, poster(RoomItem)
         case furniture(Int, StudyAtlas, [RoomItem])
     }
 
     let layout: RoomLayout
+    let switches: RoomSwitches
     let casters: [Caster]
     let receivers: [Receiver]
 
     func render(_ sky: Atmosphere) throws -> (Daylight, [CGImage]) {
-        var light = Daylight(layout, sky: sky)
+        var light = Daylight(layout, sky: sky, switches: switches)
         for caster in casters where light.strength > 0 {
             try Task.checkCancellation()
             light.cast(caster.points, indices: caster.indices, owner: caster.owner)
@@ -44,7 +45,7 @@ struct LightBake: Sendable {
             var width = Shell.width
             switch receiver {
             case .floor: pixels = Shell.floorMesh(light).pixels
-            case .wall(let wall): pixels = Shell.wallMesh(wall, light: light).pixels
+            case .wall(let wall, let depth): pixels = Shell.wallMesh(wall, light: light, depth: depth).pixels
             case .corner: pixels = Shell.cornerMesh(light).pixels
             case .poster(let item): pixels = Shell.posterMesh(light, item: item).pixels
             case .furniture(let index, let mesh, let children):
@@ -105,7 +106,7 @@ final class Relighting {
         let now = CACurrentMediaTime()
         guard now - lastStart >= 0.13 else { return }
         lastStart = now
-        let input = LightBake(layout: layout, casters: casters, receivers: receivers)
+        let input = LightBake(layout: layout, switches: light.switches, casters: casters, receivers: receivers)
         let worker = Task.detached(priority: .userInitiated) { try input.render(sky) }
         job = Task { [weak self] in
             do {

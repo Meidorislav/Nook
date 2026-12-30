@@ -2,12 +2,24 @@ import Foundation
 import simd
 
 extension Study {
-    static func monitor(_ m: StudyMesh) {
+    static func monitor(_ m: StudyMesh, display: RoomSwitches.Display) {
         m.box([0, 0.011, 0], [0.32, 0.022, 0.18], 0x242237)
         m.box([0, 0.023, 0], [0.30, 0.004, 0.16], 0x44475A)
         m.box([0, 0.151, -0.049], [0.068, 0.26, 0.045], 0x202136)
         m.box([0, 0.343, -0.051], [0.19, 0.15, 0.066], 0x373951)
         m.box([0, 0.375, -0.018], [0.94, 0.53, 0.045], 0x141627)
+        if display != .code {
+            m.emissive = true
+            if display == .sunset {
+                landscape(m)
+            } else {
+                m.box([0, 0.38, 0.006], [0.90, 0.48, 0.002], 0x0C0D1C)
+                m.face([[-0.45, 0.14, 0.008], [-0.31, 0.14, 0.008],
+                        [0.05, 0.62, 0.008], [-0.45, 0.62, 0.008]], 0x121426)
+            }
+            m.box([0.433, 0.124, 0.006], [0.017, 0.005, 0.002], display == .sunset ? 0x9DEBFC : 0xE47838)
+            return
+        }
         m.box([0, 0.38, 0.006], [0.90, 0.48, 0.002], 0x202337)
         m.box([-0.37, 0.38, 0.008], [0.16, 0.48, 0.002], 0x38354B)
         // Short syntax fragments on the display. They never use system or user content.
@@ -24,6 +36,59 @@ extension Study {
             m.box([x + width + tail/2 + 0.019, y, 0.010], [tail, 0.013, 0.002], accents[(row+1) % 4])
             if row < 6 {
                 m.box([-0.39, y, 0.011], [0.065, 0.012, 0.002], 0xFFB36C)
+            }
+        }
+    }
+
+    /// Layered paper silhouettes on a 90 × 48 grid. Small depth offsets keep
+    /// the setting sun behind the ridges at every viewing angle.
+    private static func landscape(_ m: StudyMesh) {
+        func point(_ x: Float, _ y: Float, _ layer: Float) -> Point {
+            [(x - 45) * 0.01, 0.14 + y * 0.01, 0.006 + layer * 0.0006]
+        }
+        func band(_ x: Float, _ y: Float, _ w: Float, _ h: Float, _ layer: Float, _ color: Int) {
+            m.face([point(x, y, layer), point(x + w, y, layer),
+                    point(x + w, y + h, layer), point(x, y + h, layer)], color)
+        }
+        let sky = [0xFFA449, 0xFF8847, 0xFA7058, 0xF35D6A, 0xD9507C, 0xB44F8D, 0x884A9B, 0x604595]
+        for (row, color) in sky.enumerated() {
+            band(0, 16 + Float(row * 4), 90, 4, 0, color)
+        }
+        m.disc(point(56, 27, 1), 0.095, 0.095, 0xFFE880, front: true)
+        band(6, 40, 15, 1, 2, 0xFC9A95)
+        band(14, 38, 17, 1, 2, 0xFC9A95)
+        band(60, 30, 18, 1, 2, 0xFFBD70)
+        band(69, 32, 15, 1, 2, 0xFFBD70)
+
+        func ridge(_ heights: [Float], _ layer: Float, _ color: Int) {
+            let step = 90 / Float(heights.count - 1)
+            for i in 1..<heights.count {
+                let x = Float(i) * step
+                m.face([point(x - step, 16, layer), point(x, 16, layer),
+                        point(x, heights[i], layer), point(x - step, heights[i-1], layer)], color)
+            }
+        }
+        ridge([25, 30, 34, 29, 33, 24, 21, 20, 26, 31, 26], 3, 0x9E487E)
+        ridge([35, 29, 24, 26, 22, 18, 17, 20, 19, 25, 29], 4, 0x513771)
+        band(0, 0, 90, 16, 0, 0x573F91)
+        band(0, 7, 90, 9, 1, 0x9D508B)
+        band(0, 12, 90, 4, 2, 0xEA696C)
+        for row in 0..<7 {
+            let w = 17 - Float(row * 2)
+            band(56 - w/2 + (row.isMultiple(of: 2) ? -1 : 1), 15 - Float(2 * row), w, 1, 3, 0xFFD572)
+        }
+        let ink = 0x241F4B
+        m.face([point(0, 0, 5), point(48, 0, 5), point(0, 15, 5)], ink)
+        m.face([point(61, 0, 5), point(90, 0, 5), point(90, 9, 5)], ink)
+        for x: Float in [6, 13, 19, 29, 75, 84] {
+            let h: Float = x == 13 ? 27 : x == 29 || x == 75 ? 9 : 18
+            let y: Float = (x > 60 ? x - 61 : 48 - x) * 0.29
+            band(x - 0.5, y - 1, 1, h * 0.55, 6, ink)
+            for tier: Float in [0, 1, 2] {
+                let dy = y + (0.18 + tier * 0.19) * h
+                let half = h * (0.19 - tier * 0.03)
+                m.face([point(x - half, dy, 7), point(x + half, dy, 7),
+                        point(x, dy + h * 0.44, 7)], ink)
             }
         }
     }
@@ -166,7 +231,7 @@ extension Study {
         }
     }
 
-    static func deskLamp(_ m: StudyMesh) {
+    static func deskLamp(_ m: StudyMesh, lit: Bool) {
         let metal = 0x343448
         m.box([-0.10, 0.015, 0], [0.14, 0.03, 0.16], metal)
         m.box([-0.10, 0.032, 0], [0.126, 0.006, 0.147], 0x515060)
@@ -178,9 +243,9 @@ extension Study {
             m.disc(hinge + [0,0,0.023], 0.012, 0.012, 0xBD8F62, front: true)
         }
         m.box([0.05, 0.58, 0], [0.24, 0.04, 0.08], metal)
-        m.emissive = true
-        m.box([0.05, 0.55, 0], [0.224, 0.020, 0.078], 0xFFB53C)
-        m.box([0.05, 0.55, 0.04], [0.212, 0.012, 0.004], 0xFFF9BD)
-        m.box([0.05, 0.538, 0], [0.212, 0.004, 0.072], 0xFFF9BD)
+        m.emissive = lit
+        m.box([0.05, 0.55, 0], [0.224, 0.020, 0.078], lit ? 0xFFB53C : 0x545365)
+        m.box([0.05, 0.55, 0.04], [0.212, 0.012, 0.004], lit ? 0xFFF9BD : 0xBAB6B1)
+        m.box([0.05, 0.538, 0], [0.212, 0.004, 0.072], lit ? 0xFFF9BD : 0xBAB6B1)
     }
 }

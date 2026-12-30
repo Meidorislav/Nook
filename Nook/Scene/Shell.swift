@@ -36,7 +36,7 @@ struct Shell {
         return shell
     }
 
-    static func wallMesh(_ wall: Wall, light: Daylight) -> Shell {
+    static func wallMesh(_ wall: Wall, light: Daylight, depth: Float = 0.09) -> Shell {
         var shell = Shell(height: 164, light: light)
         let s = RoomLayout.halfSize, h = RoomLayout.wallHeight
         let opening = light.windows.first { $0.wall == wall }
@@ -55,7 +55,7 @@ struct Shell {
             shell.section(r, s, 0, h)
             shell.section(l, r, 0, b)
             shell.section(l, r, t, h)
-            shell.frame(center, b, window.width, window.kind.height)
+            shell.frame(center, b, window.width, window.kind.height, depth: depth)
         } else {
             shell.section(-s, s, 0, h)
         }
@@ -69,9 +69,9 @@ struct Shell {
         return corner
     }
 
-    @MainActor static func wall(_ wall: Wall, light: Daylight) throws -> Entity {
+    @MainActor static func wall(_ wall: Wall, light: Daylight, depth: Float = 0.09) throws -> Entity {
         let s = RoomLayout.halfSize
-        let model = try wallMesh(wall, light: light).model(wall.rawValue)
+        let model = try wallMesh(wall, light: light, depth: depth).model(wall.rawValue)
         model.position = wall == .left ? [-s, 0, 0] : [0, 0, -s]
         if wall == .left {
             model.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
@@ -88,14 +88,14 @@ struct Shell {
         box([(a+b)/2, (l+h)/2, -0.07], [b-a, h-l, 0.14], 0xEBA454, mapped: .front)
     }
 
-    private mutating func frame(_ x: Float, _ y: Float, _ w: Float, _ h: Float) {
+    private mutating func frame(_ x: Float, _ y: Float, _ w: Float, _ h: Float, depth: Float) {
         for sign: Float in [-1, 1] {
             let edge = x + sign * (w / 2 + 0.02)
             box([edge, y + h/2, -0.035], [0.105, h + 0.11, 0.10], 0x734957)
             box([edge - sign * 0.035, y + h/2, 0.017], [0.035, h, 0.035], 0xFFD49D)
             box([x, y + h/2 + sign * (h/2 + 0.018), -0.031], [w, 0.085, 0.10], 0x7A5357)
         }
-        box([x, y - 0.03, 0.022], [w + 0.17, 0.065, 0.13], 0xFFE0AF)
+        box([x, y - 0.0325, (depth - 0.04) / 2], [w + 0.17, 0.065, depth + 0.04], 0xFFE0AF)
         box([x, y + h/2, 0.012], [0.074, h, 0.068], 0x956464)
         box([x - 0.019, y + h/2, 0.051], [0.034, h, 0.015], 0xFFDB94)
         box([x, y + 0.99, 0.016], [w, 0.042, 0.038], 0x7B5151)
