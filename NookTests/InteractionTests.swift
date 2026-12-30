@@ -53,6 +53,25 @@ struct InteractionTests {
         #expect(controls.layout == original && !controls.history.canUndo)
     }
 
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func visitsAreAvailableBeforeTheRendererStarts() throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = LayoutStore(directory: directory)
+        let cat = RoomItem(kind: .cat, x: 0.6, z: 1.1)
+        let desk = RoomItem(kind: .desk, z: -1)
+        let layout = RoomLayout(items: [cat, desk])
+        try store.save(layout)
+        let controls = Controls(store: store)
+        let view = RoomView()
+        view.controls = controls
+        #expect(view.destinations(for: cat.id) == [.desk])
+        #expect(view.destinations(for: desk.id).isEmpty)
+        #expect(view.destinations(for: UUID()).isEmpty)
+        try view.refresh(layout)
+        #expect(view.destinations(for: cat.id) == [.desk])
+    }
+
     @Test func zoomPreservesTheGrabbedPoint() {
         let viewport = CGSize(width: 480, height: 440)
         let p = SIMD3<Float>(0.6, 0.4, 1)

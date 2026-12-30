@@ -159,7 +159,10 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     func destinations(for id: UUID) -> [ItemKind] {
-        guard let nav = room.cats[id]?.brain.navigation else { return [] }
+        // SwiftUI can construct the paw menu before the first Metal frame.
+        // Fall back to the same committed layout until the rig is available.
+        guard let layout = controls?.layout, let cat = layout.item(id), cat.kind == .cat else { return [] }
+        let nav = room.cats[id]?.brain.navigation ?? CatNavigation(layout: layout, cat: cat)
         return [.rug, .bed, .chair, .desk, .window].filter { kind in
             nav.home.kind == kind || nav.spots.contains { $0.kind == kind }
         }
