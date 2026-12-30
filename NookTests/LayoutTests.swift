@@ -6,7 +6,7 @@ struct LayoutTests {
     @Test func starterAndCatalogHaveValidPlacements() throws {
         let room = RoomLayout.starter
         try room.validate()
-        #expect(Set(room.items.map(\.kind)) == Set(ItemKind.allCases).subtracting([.headphones]))
+        #expect(Set(room.items.map(\.kind)) == Set(ItemKind.allCases).subtracting([.headphones, .turntable]))
         for kind in ItemKind.allCases {
             var base = RoomLayout(items: [])
             if !kind.floorItem && !kind.mounted {

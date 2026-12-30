@@ -6,7 +6,7 @@ import Testing
 struct StudyTests {
     @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func furnitureFitsItsPlacementBounds() throws {
-        for kind in ItemKind.allCases where ![.window, .poster, .books, .headphones, .succulent].contains(kind) {
+        for kind in ItemKind.allCases where ![.cat, .window, .poster, .books, .headphones, .succulent].contains(kind) {
             let item = try Study.make(kind, daylight: 1)
             let model = try #require(item.components[ModelComponent.self])
             #expect(model.materials.count == 1)

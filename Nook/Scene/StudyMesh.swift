@@ -20,6 +20,9 @@ final class StudyMesh {
         case leaves = "Leaves"
         case rotor = "Fan blades"
         case ring = "Fan light"
+        case record = "Record"
+        case tonearm = "Tonearm"
+        case indicator = "Play light"
     }
 
     private struct Part {

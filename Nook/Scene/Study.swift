@@ -17,14 +17,14 @@ enum Study {
         return model
     }
 
-    static func geometry(_ kind: ItemKind, daylight: Float) throws -> StudyMesh {
+    static func geometry(_ kind: ItemKind, daylight: Float, variant: Int = 0) throws -> StudyMesh {
         let mesh = StudyMesh(daylight: daylight)
         switch kind {
-        case .cat: return SleepingCat.mesh(daylight: daylight)
         case .desk: desk(mesh)
-        case .monitor: monitor(mesh)
+        case .monitor: monitor(mesh, display: RoomSwitches.Display(rawValue: variant) ?? .code)
         case .tower: tower(mesh)
-        case .deskLamp: deskLamp(mesh)
+        case .turntable: Turntable.build(mesh)
+        case .deskLamp: deskLamp(mesh, lit: variant == 0)
         case .keyboard: keyboard(mesh)
         case .mouse: mouse(mesh)
         case .mug: mug(mesh)
@@ -36,7 +36,7 @@ enum Study {
         case .pillow: pillow(mesh)
         case .duvet: duvet(mesh)
         case .nightstand: nightstand(mesh)
-        case .bedsideLamp: bedsideLamp(mesh)
+        case .bedsideLamp: bedsideLamp(mesh, lit: variant == 0)
         case .rug: rug(mesh)
         default: throw CocoaError(.coderInvalidValue)
         }
@@ -235,7 +235,7 @@ enum Study {
         m.box([0, 0.58, 0], [0.50, 0.06, 0.50], 0xFFAB42, surface: .nightstand)
     }
 
-    private static func bedsideLamp(_ m: StudyMesh) {
+    private static func bedsideLamp(_ m: StudyMesh, lit: Bool) {
         m.box([0, 0.022, 0], [0.174, 0.044, 0.16], 0x443347)
         m.pot([0, 0.044, 0], 0.048, 0.029, 0.025, 0xB46B37)
         m.pot([0, 0.068, 0], 0.024, 0.024, 0.206, 0x4D3841)
@@ -245,15 +245,15 @@ enum Study {
         ]
         let center: Point = [0, 0.449, 0]
         let top = bottom.map { center + ($0 - center) * [0.45, 0, 0.45] }
-        m.emissive = true
+        m.emissive = lit
+        let linen = lit ? [0xFFA629, 0xFFAD2E, 0xFFF990, 0xFFDA43] : [0xAD8373, 0xBA916F, 0xE7BE96, 0xC99A78]
         for i in bottom.indices {
             let j = (i + 1) % bottom.count
-            let color = [0xFFA629, 0xFFAD2E, 0xFFF990, 0xFFDA43][i]
-            m.face([bottom[i], bottom[j], top[j], top[i]], color)
-            m.face([bottom[i], bottom[j], bottom[j] + [0, -0.009, 0], bottom[i] + [0, -0.009, 0]], 0xFFD259)
+            m.face([bottom[i], bottom[j], top[j], top[i]], linen[i])
+            m.face([bottom[i], bottom[j], bottom[j] + [0, -0.009, 0], bottom[i] + [0, -0.009, 0]], lit ? 0xFFD259 : 0xA67A59)
         }
-        m.face(top, 0xFFFED1)
-        m.face(top.map { center + ($0 - center) * 0.68 + [0, 0.001, 0] }, 0xFFC536)
+        m.face(top, lit ? 0xFFFED1 : 0xE8C597)
+        m.face(top.map { center + ($0 - center) * 0.68 + [0, 0.001, 0] }, lit ? 0xFFC536 : 0x513846)
     }
 
     private static func rug(_ m: StudyMesh) {

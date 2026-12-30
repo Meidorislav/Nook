@@ -7,6 +7,8 @@ struct Daylight {
     typealias RGB = SIMD3<Float>
     private let furniture: [RoomItem]
     let windows: [RoomItem]
+    let openings: [RoomItem]
+    let closedWindows: Set<UUID>
     let lamps: [SIMD3<Float>]
     private var shadows: [WindowShadow]
     private let ambient: RGB
@@ -28,24 +30,33 @@ struct Daylight {
             return opacity * max(0, 1 - d) * max(0, 1 - d)
         }
     }
-    private let screens: [RGB]
+    private struct Screen: Equatable {
+        let position, color: RGB
+    }
+    private let screens: [Screen]
+    let switches: RoomSwitches
     private let fans: [RGB]
     let strength: Float
     let sky: Atmosphere
     private let spillTint: RGB
 
-    init(_ layout: RoomLayout, preset: LightingPreset = .morning, sky state: Atmosphere? = nil) {
+    init(_ layout: RoomLayout, preset: LightingPreset = .morning, sky state: Atmosphere? = nil,
+         switches: RoomSwitches = RoomSwitches()) {
+        self.switches = switches
         let sky = state ?? .preset(preset)
         self.sky = sky
-        let openings = layout.items.filter { $0.kind == .window }
-        windows = openings
+        windows = layout.items.filter { $0.kind == .window }
+        let covered = Set(windows.filter { $0.curtains == true && switches.closed.contains($0.id) }.map(\.id))
+        closedWindows = covered
+        openings = windows.filter { !covered.contains($0.id) }
         let haze = sky.cloud
         let sun = max(0, 1 - haze * 1.25)
         strength = openings.isEmpty ? 0 : (sky.day + 0.55 * sky.gold) * (1 - 0.42 * haze)
         shadows = strength * sun < 0.001 ? [] : openings.flatMap {
             [WindowShadow($0, light: sky), WindowShadow($0, light: sky, sky: true)]
         }
-        furniture = layout.items.filter { !$0.kind.mounted && $0.parentID == nil }
+        // An animated pet has its own moving contact shadow.
+        furniture = layout.items.filter { !$0.kind.mounted && $0.kind != .cat && $0.parentID == nil }
         let dawn: Float = sky.dusk ? 0 : sky.gold
         let warm = RGB(67, 45, 7) * sky.day + RGB(93, 34, 4) * sky.gold
         spillTint = warm * (1 - haze * 0.65) + RGB(8, 22, 81) * sky.night
@@ -86,7 +97,8 @@ struct Daylight {
         }
         feet = contacts
         lamps = layout.items.compactMap { item in
-            switch item.kind {
+            guard !switches.off.contains(item.id) else { return nil }
+            return switch item.kind {
             case .deskLamp: source(item, [0.05, 0.54, 0.04])
             case .bedsideLamp: source(item, [0, 0.32, 0])
             default: nil
@@ -108,13 +120,22 @@ struct Daylight {
             }
         }
         penumbras = pools
-        screens = layout.items.filter { $0.kind == .monitor }.map { source($0, [0, 0.36, 0.18]) }
+        screens = layout.items.compactMap { item in
+            guard item.kind == .monitor else { return nil }
+            let position = source(item, [0, 0.36, 0.18])
+            return switch switches.display(for: item) {
+            case .code: Screen(position: position, color: [26, 42, 87])
+            case .sunset: Screen(position: position, color: [124, 54, 60])
+            case .sleep: nil
+            }
+        }
         fans = layout.items.filter { $0.kind == .tower }.map { source($0, [0, 0.22, 0.30]) }
     }
 
     func canReuseWalls(from previous: Daylight?) -> Bool {
         guard let previous, shadows.isEmpty else { return false }
         return previous.sky == sky && previous.shadows.isEmpty && previous.windows == windows &&
+            previous.openings == openings &&
             previous.lamps == lamps && previous.screens == screens && previous.fans == fans
     }
 
@@ -163,7 +184,7 @@ struct Daylight {
             tint += RGB(5, 6, 25) * low
             var glow = RGB.zero
             for screen in screens {
-                glow += RGB(26, 42, 87) / (1 + 12 * simd_distance_squared(p, screen))
+                glow += screen.color / (1 + 12 * simd_distance_squared(p, screen.position))
             }
             for fan in fans {
                 glow += RGB(0, 72, 81) / (1 + 28 * simd_distance_squared(p, fan))
@@ -178,14 +199,14 @@ struct Daylight {
     }
 
     var trim: RGB {
-        if windows.isEmpty { return [0.38, 0.36, 0.62] }
+        if openings.isEmpty { return [0.38, 0.36, 0.62] }
         let wood = RGB(1, 0.98, 0.93) * sky.day + RGB(0.96, 0.52, 0.47) * sky.gold
         return wood * (1 - 0.23 * sky.cloud) + RGB(0.20, 0.29, 1.21) * sky.night
     }
 
     private func reflections(x: Float, z: Float) -> RGB {
         var color = RGB.zero
-        for window in windows {
+        for window in openings {
             let left = window.wall == .left
             let d = (left ? x : z) + RoomLayout.halfSize
             let u = (left ? z : x) - window.offset + 0.58 * d
@@ -248,7 +269,7 @@ struct Daylight {
         let base = wall == .left ? RGB(164, 100, 67) : RGB(187, 120, 74)
         let tint = base * occlusion + RGB(repeating: texture - y * 9)
         var color = illuminate(tint, at: p) + RGB(3, 1, 14)
-        for window in windows {
+        for window in openings {
             let horizontal = (wall == .left ? -u : u)
             if window.wall == wall {
                 let dx = max(0, abs(horizontal - window.offset) - window.width / 2)

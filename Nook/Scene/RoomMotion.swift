@@ -11,12 +11,14 @@ final class RoomMotion {
     private var fans: [(rotor: Entity, light: Entity)] = []
     private var screens: [(first: Entity, second: Entity, cursor: Entity, badge: Entity)] = []
     private var steam: [[Entity]] = []
+    private var decks: [UUID: Turntable] = [:]
     private let sunbeam = Entity()
     private var dust: [(mote: Entity, origin: Point)] = []
     private let hasWindow: Bool
 
-    init(layout: RoomLayout, objects: [UUID: Entity], root: Entity, light: Daylight) throws {
-        hasWindow = !light.windows.isEmpty
+    init(layout: RoomLayout, objects: [UUID: Entity], root: Entity, light: Daylight,
+         previous: RoomMotion? = nil) throws {
+        hasWindow = !light.openings.isEmpty
         for item in layout.items {
             guard let object = objects[item.id] else { continue }
             switch item.kind {
@@ -26,7 +28,11 @@ final class RoomMotion {
                 let blades = object.children.filter { $0.name == StudyMesh.Joint.rotor.rawValue }
                 let rings = object.children.filter { $0.name == StudyMesh.Joint.ring.rawValue }
                 for (rotor, light) in zip(blades, rings) { fans.append((rotor, light)) }
+            case .turntable:
+                decks[item.id] = Turntable(object: object, playing: light.switches.playing.contains(item.id),
+                                           previous: previous?.decks[item.id])
             case .monitor:
+                guard light.switches.display(for: item) == .code else { continue }
                 let mesh = MeshResource.generateBox(size: 1)
                 func bar(_ name: String, _ color: NSColor) -> Entity {
                     let part = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: color)])
@@ -77,7 +83,7 @@ final class RoomMotion {
         // A low-discrepancy sequence gives reproducible positions. Reject
         // samples behind walls, mullions and furniture using the shadow maps.
         var count = 0
-        let limit = min(32, 16 * light.windows.count)
+        let limit = min(32, 16 * light.openings.count)
         for i in 1...640 {
             func sample(_ step: Float) -> Float {
                 let v = Float(i) * step
@@ -102,6 +108,7 @@ final class RoomMotion {
 
     func animate(_ sky: Atmosphere, time: TimeInterval) {
         let t = Float(time)
+        for deck in decks.values { deck.animate(at: time) }
         for (i, crown) in leaves.enumerated() {
             let gust = t * 1.27 + Float(i) * 1.94
             let amplitude: Float = 0.014 + (hasWindow ? 0.046 * sky.wind : 0)

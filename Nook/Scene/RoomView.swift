@@ -35,6 +35,12 @@ final class RoomView: MTKView, MTKViewDelegate {
     private(set) var submissions = 0
     weak var controls: Controls?
     private let room = RoomScene()
+    private var tracking: NSTrackingArea?
+    private var pointer: CGPoint?
+    private var lastFollow = false
+    private var followAzimuth: Float = 0
+    private var manualAngle = false
+    private var followZoom: Float = 0.34
     private var moving: RoomItem?
     private var candidate: RoomItem?
     var onFailure: ((String) -> Void)?
@@ -77,7 +83,10 @@ final class RoomView: MTKView, MTKViewDelegate {
             }
         }
         controls?.environment.weather.setActive(active)
-        if !active { room.pause() }
+        if !active {
+            room.pause()
+            pointer = nil
+        }
         clock.setRunning(active)
         isPaused = !active
         logger.info("Running \(active), total submissions \(self.submissions)")
@@ -92,8 +101,20 @@ final class RoomView: MTKView, MTKViewDelegate {
               let drawable = currentDrawable else { return }
         do {
             var frame = controls?.environment.frame(delta: dt) ?? (sky: Atmosphere(), time: 0)
-            if room.cities.isEmpty { frame.sky.flash = 0 }
+            if !room.hasDaylight { frame.sky.flash = 0 }
+            room.setEditing(controls?.editing == true)
+            if let id = controls?.pet?.id {
+                if room.activeCat != id { room.chooseCat(id) }
+                if let p = pointer, let pet = room.cats[id] {
+                    let center = orbit.project(pet.focus, viewport: bounds.size)
+                    if hypot(center.x - p.x, center.y - p.y) > max(45, bounds.height * 0.63 / CGFloat(orbit.scale)) {
+                        if room.hovered == id { room.hover(nil) }
+                        room.attention = nil
+                    }
+                }
+            }
             room.animate(frame.sky, time: frame.time)
+            trackPet(delta: Float(dt))
             let finished = try finish?.draw(renderer, deltaTime: dt, drawable: drawable,
                                             preset: controls?.lighting ?? .morning, sky: frame.sky)
             if finished != true {
@@ -127,13 +148,65 @@ final class RoomView: MTKView, MTKViewDelegate {
     func refresh(_ layout: RoomLayout) throws {
         let sky = controls?.environment.sample(at: Date()) ?? Atmosphere()
         let fallback: LightingPreset = sky.night > 0.5 ? .rainyNight : sky.gold > 0.5 ? .sunset : .morning
-        try room.display(layout, orbit: orbit, preset: fallback, sky: sky)
+        try room.display(layout, orbit: orbit, preset: fallback, sky: sky,
+                         switches: controls?.switches ?? RoomSwitches())
+        room.setEditing(controls?.editing == true)
     }
 
-    func highlight(_ item: RoomItem?) { room.preview(item) }
+    func highlight(_ item: RoomItem?) {
+        room.setEditing(controls?.editing == true)
+        room.preview(item)
+    }
+
+    func destinations(for id: UUID) -> [ItemKind] {
+        guard let nav = room.cats[id]?.brain.navigation else { return [] }
+        return [.rug, .bed, .chair, .desk, .window].filter { kind in
+            nav.home.kind == kind || nav.spots.contains { $0.kind == kind }
+        }
+    }
+
+    func ask(_ request: CatBrain.Request, of id: UUID) {
+        guard controls?.editing == false, let cat = room.cats[id] else { return }
+        controls?.petID = id
+        room.chooseCat(id)
+        pointer = nil
+        room.attention = request == .greet ? [orbit.azimuth, orbit.elevation * 0.7] : nil
+        cat.request(request)
+    }
+
+    private func trackPet(delta: Float) {
+        let following = controls?.following == true && controls?.editing == false
+        let cat = following ? controls?.pet.flatMap { room.cats[$0.id] } : nil
+        guard cat != nil || lastFollow else { return }
+        if !lastFollow {
+            followZoom = 0.34
+            followAzimuth = orbit.azimuth
+            manualAngle = false
+        }
+        let target = cat?.focus ?? OrbitCamera.room.target
+        let span: Float = cat == nil ? 1 : followZoom
+        lastFollow = true
+        let instant = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || controls?.editing == true
+        let amount: Float = instant ? 1 : 1 - exp(-8 * delta)
+        var angle = followAzimuth
+        if let yaw = cat?.brain.chairYaw, !manualAngle, !instant {
+            if sin(yaw) < -0.5 { angle = 0.31 }
+            if cos(yaw) < -0.5 { angle = 1.26 }
+        }
+        orbit.azimuth += (angle - orbit.azimuth) * (instant ? 1 : 1 - exp(-4 * delta))
+        if abs(orbit.azimuth - angle) < 0.0002 { orbit.azimuth = angle }
+        orbit.target += (target - orbit.target) * amount
+        zoom += (span - zoom) * amount
+        if simd_distance(orbit.target, target) < 0.0002 { orbit.target = target }
+        if abs(zoom - span) < 0.0002 { zoom = span }
+        if cat == nil && orbit.target == target && zoom == span && orbit.azimuth == angle { lastFollow = false }
+        updateCamera()
+    }
 
     func reset() {
         cancelDrag()
+        lastFollow = false
+        controls?.following = false
         orbit = .room
         zoom = 1
         controls?.select(nil)
@@ -165,8 +238,41 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     private func pick(_ p: CGPoint) -> UUID? {
-        let boxes = controls?.layout.hitBoxes ?? []
+        let boxes = controls?.editing == true ? controls?.layout.hitBoxes ?? [] : room.viewBoxes
         return orbit.pick(point: p, viewport: bounds.size, boxes: boxes).flatMap(UUID.init)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .mouseMoved, .mouseEnteredAndExited,
+                                                         .activeAlways], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseMoved(with event: NSEvent) { aim(at: point(event)) }
+    override func mouseExited(with event: NSEvent) { aim(at: nil) }
+
+    private func accessory(_ id: UUID?, at point: CGPoint) -> RoomSwitches.WindowControl? {
+        guard let controls, let item = controls.layout.item(id) else { return nil }
+        return orbit.windowControl(item, at: point, viewport: bounds.size,
+                                   closed: controls.switches.closed.contains(item.id))
+    }
+
+    func aim(at point: CGPoint?) {
+        pointer = point
+        guard let controls, !controls.editing, controls.dialog == nil,
+              dragOrigin == nil, let point, bounds.contains(point) else { room.hover(nil); return }
+        let hit = pick(point)
+        room.hover(hit, window: accessory(hit, at: point))
+        guard let id = controls.pet?.id, let cat = room.cats[id] else { return }
+        let center = orbit.project(cat.focus, viewport: bounds.size)
+        let dx = Float(point.x - center.x), dy = Float(point.y - center.y)
+        let radius = max(45, Float(bounds.height) * 0.63 / orbit.scale)
+        if hypot(dx, dy) < radius && (hit == id || hit == nil || hit == cat.brain.spot.support) {
+            room.attention = [orbit.azimuth + dx / radius, min(0.55, max(-0.4, 0.16 - dy / radius))]
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -175,6 +281,7 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     func beginDrag(at start: CGPoint, group: Bool = false) {
+        aim(at: nil)
         dragOrigin = start
         dragStart = orbit
         dragged = false
@@ -211,6 +318,10 @@ final class RoomView: MTKView, MTKViewDelegate {
             }
         } else {
             orbit.azimuth = min(1.27, max(0.30, dragStart.azimuth - Float(dx) * 0.009))
+            if lastFollow {
+                followAzimuth = orbit.azimuth
+                manualAngle = true
+            }
             orbit.elevation = min(0.91, max(0.23, dragStart.elevation + Float(dy) * 0.007))
             updateCamera()
         }
@@ -234,7 +345,14 @@ final class RoomView: MTKView, MTKViewDelegate {
         } else if !dragged {
             let id = moving?.id ?? pick(p)
             if id == nil && doubleClick { reset() }
-            else { controls?.select(id) }
+            else if controls?.editing == true { controls?.select(id) }
+            else {
+                controls?.activate(id, window: accessory(id, at: p))
+                if let id, room.cats[id] != nil {
+                    ask(.greet, of: id)
+                    if doubleClick { controls?.following.toggle() }
+                }
+            }
         }
     }
 
@@ -254,7 +372,10 @@ final class RoomView: MTKView, MTKViewDelegate {
 
     override func magnify(with event: NSEvent) {
         guard dragOrigin == nil else { return }
-        zoom = min(1.35, max(0.37, zoom * exp(-Float(event.magnification))))
+        zoom = min(1.35, max(lastFollow ? 0.24 : 0.37, zoom * exp(-Float(event.magnification))))
+        if controls?.following == true { followZoom = zoom }
+        else { lastFollow = false }
+        if !lastFollow { orbit.zoom(to: orbit.fittedSpan * zoom, around: point(event), viewport: bounds.size) }
         updateCamera()
     }
 }

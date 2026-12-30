@@ -52,6 +52,20 @@ struct OrbitCamera {
         return name
     }
 
+    func windowControl(_ item: RoomItem, at point: CGPoint, viewport: CGSize,
+                       closed: Bool) -> RoomSwitches.WindowControl? {
+        guard item.kind == .window else { return nil }
+        let origin = rayOrigin(point, viewport) - item.position
+        let axis = item.wall == .left ? 0 : 2
+        guard abs(backward[axis]) > 0.001 else { return nil }
+        let hit = origin + backward * ((0.08 - origin[axis]) / backward[axis])
+        let x = abs(hit[2 - axis])
+        guard x <= 1.25, abs(hit.y) <= 0.74 else { return nil }
+        if item.stringLights == true, hit.y >= 0.48 { return .lights }
+        if item.curtains == true, closed || x >= 0.92 { return .curtains }
+        return nil
+    }
+
     private func rayOrigin(_ point: CGPoint, _ viewport: CGSize) -> SIMD3<Float> {
         // Orthographic rays share a direction. The pointer offsets the origin along the camera plane.
         let right = SIMD3<Float>(cos(azimuth), 0, -sin(azimuth))
@@ -169,6 +183,14 @@ extension RoomLayout {
                 }
                 return parts
             }
+            // The air above a seat belongs to the cat sitting on it.
+            if k == .chair {
+                let s = k.scale
+                return [box(0, 0.50*s, 0, 0.54*s, 0.11*s, 0.49*s),
+                        box(0, 0.83*s, -0.238*s, 0.46*s, 0.42*s, 0.10*s),
+                        box(0, 0.29*s, 0, 0.12*s, 0.38*s, 0.12*s),
+                        box(0, 0.06*s, 0, k.width, 0.12*s, k.depth)]
+            }
             if k == .monitor {
                 return [box(0, 0.37*k.scale, 0, k.width, 0.54*k.scale, 0.09),
                         box(0, 0.08, 0, 0.38, 0.16, k.depth)]
@@ -224,5 +246,26 @@ extension OrbitCamera {
             return next
         }
         return target(nil)
+    }
+}
+
+extension OrbitCamera {
+    func project(_ point: SIMD3<Float>, viewport: CGSize) -> CGPoint {
+        let axis = SIMD3<Float>(cos(azimuth), 0, -sin(azimuth))
+        let up = simd_cross(backward, axis)
+        let offset = point - target
+        let ratio = viewport.height / CGFloat(scale)
+        return CGPoint(x: viewport.width / 2 + CGFloat(simd_dot(axis, offset)) * ratio,
+                       y: viewport.height / 2 - CGFloat(simd_dot(up, offset)) * ratio)
+    }
+
+    /// Keep the point under the fingers stationary while magnifying.
+    mutating func zoom(to span: Float, around point: CGPoint, viewport: CGSize) {
+        guard viewport.height > 0 else { return }
+        let original = rayOrigin(point, viewport)
+        let center = target
+        scale = span
+        let delta = original - rayOrigin(point, viewport)
+        target = simd_clamp(center + delta, [-2, 0, -2], [2, 2.65, 2])
     }
 }

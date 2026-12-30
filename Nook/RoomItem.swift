@@ -8,11 +8,11 @@ enum ItemKind: String, Codable, CaseIterable {
     case desk, chair, plant, bed, nightstand, rug, window
 
     case cat, poster, monitor, tower, deskLamp, keyboard, mouse, deskMat, mug
-    case bedsideLamp, mattress, pillow, duvet, books, headphones, succulent
+    case bedsideLamp, mattress, pillow, duvet, books, headphones, succulent, turntable
 
     var title: String {
         switch self {
-        case .cat: "Sleeping cat"
+        case .cat: "Cat"
         case .tower: "PC tower"
         case .deskLamp: "Desk lamp"
         case .deskMat: "Desk mat"
@@ -27,7 +27,7 @@ enum ItemKind: String, Codable, CaseIterable {
     var margin: Float { self == .window ? RoomLayout.trim : 0.02 }
     var floorItem: Bool {
         [.cat, .desk, .chair, .plant, .bed, .rug, .nightstand, .tower, .pillow, .books,
-         .headphones, .succulent, .mug, .bedsideLamp].contains(self)
+         .headphones, .succulent, .mug, .bedsideLamp, .turntable].contains(self)
     }
 
     func fits(on support: ItemKind) -> Bool {
@@ -35,7 +35,7 @@ enum ItemKind: String, Codable, CaseIterable {
         case .rug: self == .cat
         case .desk, .nightstand:
             [.monitor, .deskLamp, .deskMat, .keyboard, .mouse, .mug, .bedsideLamp,
-             .books, .headphones, .succulent].contains(self) || ((self == .tower || self == .cat) && support == .desk)
+             .books, .headphones, .succulent, .turntable].contains(self) || ((self == .tower || self == .cat) && support == .desk)
         case .deskMat: [.keyboard, .mouse, .mug, .books, .headphones, .succulent].contains(self)
         case .bed: self == .mattress
         case .mattress: self == .duvet || self == .pillow
@@ -68,6 +68,7 @@ enum ItemKind: String, Codable, CaseIterable {
         case .duvet:      (1.32, 1.38, 0.17)
         case .books:      (0.30, 0.21, 0.045)
         case .headphones: (0.234, 0.18, 0.30)
+        case .turntable:  (0.41, 0.33, 0.12)
         case .succulent:  (0.20, 0.20, 0.245)
         }
     }
@@ -81,7 +82,7 @@ enum ItemKind: String, Codable, CaseIterable {
         case .bed, .mattress, .pillow, .duvet: 1.08
         case .nightstand, .bedsideLamp: 1.09
         case .rug: 1.15
-        case .cat, .window, .poster, .books, .headphones, .succulent: 1
+        case .cat, .window, .poster, .books, .headphones, .succulent, .turntable: 1
         }
     }
 
@@ -109,6 +110,9 @@ struct RoomItem: Codable, Equatable, Identifiable {
 
     /// X, Z and quarter turns are relative to the parent when present.
     var parentID: UUID?
+    var coat: CatCoat?
+    var curtains: Bool?
+    var stringLights: Bool?
 
     private var swapped: Bool { !kind.mounted && !turns.isMultiple(of: 2) }
     var width: Float { swapped ? kind.depth : kind.width }
