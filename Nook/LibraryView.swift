@@ -20,9 +20,9 @@ struct LibraryView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                Text(trash ? "Layout Trash" : "Layouts").font(.headline)
+                Text(LocalizedStringKey(trash ? "Layout Trash" : "Layouts")).font(.headline)
                 Spacer()
-                Button(trash ? "Back" : "Trash") {
+                Button(LocalizedStringKey(trash ? "Back" : "Trash")) {
                     cancel()
                     trash.toggle()
                 }
@@ -47,7 +47,7 @@ struct LibraryView: View {
             .disabled(action != nil)
             Divider()
             if let message = error ?? library.warning {
-                Text(message).font(.callout).lineLimit(3).foregroundStyle(.secondary)
+                Text(controls.preferences.language.text(message)).font(.callout).lineLimit(3).foregroundStyle(.secondary)
             }
             switch action {
             case .none:
@@ -97,7 +97,7 @@ struct LibraryView: View {
         let active = library.selectedID == entry.id
         return HStack {
             if trash {
-                Text(entry.name).lineLimit(1)
+                Text(entry.name == "My room" ? controls.preferences.language.text("My room") : entry.name).lineLimit(1)
                 Spacer()
                 Button("Restore") { perform { try library.setArchived(false, for: entry.id) } }
             } else {
@@ -107,7 +107,7 @@ struct LibraryView: View {
                     HStack {
                         Image(systemName: active ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(active ? Color.accentColor : Color.secondary)
-                        Text(entry.name).lineLimit(1)
+                        Text(entry.name == "My room" ? controls.preferences.language.text("My room") : entry.name).lineLimit(1)
                         Spacer()
                     }
                     .contentShape(Rectangle())
@@ -127,7 +127,7 @@ struct LibraryView: View {
                 }
                 .labelStyle(.iconOnly)
                 .disabled(!library.canArchive(entry))
-                .help(library.canArchive(entry) ? "Move to Trash" : "Only inactive copies can be removed")
+                .help(Text(LocalizedStringKey(library.canArchive(entry) ? "Move to Trash" : "Only inactive copies can be removed")))
             }
         }
         .controlSize(.small)
@@ -143,7 +143,7 @@ struct LibraryView: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel)
-                Button(title) { perform(submit) }.buttonStyle(.borderedProminent)
+                Button(LocalizedStringKey(title)) { perform(submit) }.buttonStyle(.borderedProminent)
             }
         }
     }

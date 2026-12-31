@@ -2,6 +2,32 @@ import AppKit
 import RealityKit
 import simd
 
+/// Integrate speed over visible time. A new CPU sample should never move
+/// a blade backwards or cause a jump proportional to the room's uptime.
+struct FanDrive {
+    private var previous: TimeInterval?
+    private var boost: Float = 0
+    private var extraTime: Double = 0
+
+    mutating func advance(to time: TimeInterval, load: Float?) -> Float {
+        let delta = time - (previous ?? time)
+        previous = time
+        if delta < 0 {
+            boost = 0
+            extraTime = 0
+        } else if delta > 0 {
+            let target = load.flatMap { $0.isFinite ? min(1, max(0, ($0 - 0.18) / 0.82)) : nil } ?? 0
+            let dt = min(0.1, delta)
+            boost += (target - boost) * (1 - exp(-3 * Float(dt)))
+            // Keep seven blades below half a blade pitch per frame at
+            // 30 fps. Above that the apparent rotation can reverse.
+            extraTime += dt * Double(boost) * 2.1
+        }
+        // Both rates (3.4 and 3.8) repeat after 10π seconds.
+        return Float((time + extraTime).truncatingRemainder(dividingBy: 10 * .pi))
+    }
+}
+
 /// One set of bindings per assembled layout. Only dust lives in room space.
 /// The remaining effects inherit their owner's translation, rotation and scale.
 @MainActor
@@ -15,10 +41,12 @@ final class RoomMotion {
     private let sunbeam = Entity()
     private var dust: [(mote: Entity, origin: Point)] = []
     private let hasWindow: Bool
+    private var fanDrive = FanDrive()
 
     init(layout: RoomLayout, objects: [UUID: Entity], root: Entity, light: Daylight,
          previous: RoomMotion? = nil) throws {
         hasWindow = !light.openings.isEmpty
+        let effects = light.switches.appearance.effects
         for item in layout.items {
             guard let object = objects[item.id] else { continue }
             switch item.kind {
@@ -27,7 +55,10 @@ final class RoomMotion {
             case .tower:
                 let blades = object.children.filter { $0.name == StudyMesh.Joint.rotor.rawValue }
                 let rings = object.children.filter { $0.name == StudyMesh.Joint.ring.rawValue }
-                for (rotor, light) in zip(blades, rings) { fans.append((rotor, light)) }
+                for (rotor, ring) in zip(blades, rings) {
+                    ring.isEnabled = light.switches.appearance.pcLight != .off
+                    fans.append((rotor, ring))
+                }
             case .turntable:
                 decks[item.id] = Turntable(object: object, playing: light.switches.playing.contains(item.id),
                                            previous: previous?.decks[item.id])
@@ -35,7 +66,9 @@ final class RoomMotion {
                 guard light.switches.display(for: item) == .code else { continue }
                 let mesh = MeshResource.generateBox(size: 1)
                 func bar(_ name: String, _ color: NSColor) -> Entity {
-                    let part = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: color)])
+                    let intensity = CGFloat(light.switches.screenLevel)
+                    let tint = intensity == 1 ? color : color.blended(withFraction: 1 - intensity, of: .black) ?? color
+                    let part = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: tint)])
                     part.name = name
                     object.addChild(part)
                     return part
@@ -47,7 +80,7 @@ final class RoomMotion {
                 let cursor = bar("Caret", .white)
                 cursor.scale = [0.009, 0.026, 0.002]
                 screens.append((line, next, cursor, badge))
-            case .mug:
+            case .mug where effects:
                 let mesh = MeshResource.generateCylinder(height: 1, radius: 0.5)
                 let steps = 9
                 for _ in 0..<2 {
@@ -65,16 +98,17 @@ final class RoomMotion {
                 break
             }
         }
-        if hasWindow {
+        if hasWindow && effects {
             sunbeam.name = "Sunlit dust"
             root.addChild(sunbeam)
             relight(light)
         }
         animate(light.sky, time: 0)
+        if let previous { fanDrive = previous.fanDrive }
     }
 
     func relight(_ light: Daylight) {
-        guard hasWindow else { return }
+        guard hasWindow, light.switches.appearance.effects else { return }
         if light.strength == 0 || light.sky.cloud >= 0.8 {
             for particle in dust { particle.mote.removeFromParent() }
             dust.removeAll()
@@ -106,7 +140,7 @@ final class RoomMotion {
         while dust.count > count { dust.removeLast().mote.removeFromParent() }
     }
 
-    func animate(_ sky: Atmosphere, time: TimeInterval) {
+    func animate(_ sky: Atmosphere, time: TimeInterval, cpuLoad: Float? = nil) {
         let t = Float(time)
         for deck in decks.values { deck.animate(at: time) }
         for (i, crown) in leaves.enumerated() {
@@ -116,9 +150,10 @@ final class RoomMotion {
             let bend = simd_quatf(angle: amplitude * sway, axis: [0, 0, 1])
             crown.orientation = bend * simd_quatf(angle: amplitude * 0.62 * cos(gust), axis: [1, 0, 0])
         }
+        let rotation = fanDrive.advance(to: time, load: cpuLoad)
         for (i, fan) in fans.enumerated() {
             let rate: Float = i.isMultiple(of: 2) ? 3.4 : 3.8
-            fan.rotor.orientation = simd_quatf(angle: -t * rate, axis: [0, 0, 1])
+            fan.rotor.orientation = simd_quatf(angle: -rotation * rate, axis: [0, 0, 1])
             fan.light.components.set(OpacityComponent(opacity: 0.76 + 0.23 * sin(1.48 * t - Float(i) * 0.46)))
         }
         for (i, parts) in steam.enumerated() {

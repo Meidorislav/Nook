@@ -105,7 +105,7 @@ struct Daylight {
             }
         }
         var pools: [Penumbra] = []
-        for lamp in lamps {
+        for lamp in lamps where switches.appearance.shadows {
             for item in furniture where item.kind != .rug && item.kind != .bedsideLamp {
                 let origin = SIMD2(item.x, item.z)
                 let delta = origin - SIMD2(lamp.x, lamp.z)
@@ -125,6 +125,7 @@ struct Daylight {
             let position = source(item, [0, 0.36, 0.18])
             return switch switches.display(for: item) {
             case .code: Screen(position: position, color: [26, 42, 87])
+            case .browser: Screen(position: position, color: [58, 101, 133])
             case .sunset: Screen(position: position, color: [124, 54, 60])
             case .sleep: nil
             }
@@ -133,13 +134,18 @@ struct Daylight {
     }
 
     func canReuseWalls(from previous: Daylight?) -> Bool {
-        guard let previous, shadows.isEmpty else { return false }
+        guard let previous, shadows.isEmpty,
+              previous.switches.appearance.theme == switches.appearance.theme,
+              previous.switches.appearance.pcLight == switches.appearance.pcLight,
+              previous.switches.lowPower == switches.lowPower,
+              previous.switches.dimmed == switches.dimmed else { return false }
         return previous.sky == sky && previous.shadows.isEmpty && previous.windows == windows &&
             previous.openings == openings &&
             previous.lamps == lamps && previous.screens == screens && previous.fans == fans
     }
 
     mutating func cast(_ points: [RGB], indices: [UInt32], owner: Int) {
+        guard switches.appearance.shadows else { return }
         for i in shadows.indices { shadows[i].cast(points, indices: indices, owner: owner) }
     }
 
@@ -163,7 +169,7 @@ struct Daylight {
             let falloff = 1 / (1 + distance * 2.9)
             amount += falloff * (0.32 + falloff)
         }
-        return RGB(274, 128, 22) * amount * (1.42 - 1.08 * strength)
+        return RGB(274, 128, 22) * amount * (1.42 - 1.08 * strength) * switches.lampLevel
     }
 
     func illuminate(_ base: RGB, at p: RGB, receiver: Int = -2, sunScale: Float = 1) -> RGB {
@@ -184,10 +190,10 @@ struct Daylight {
             tint += RGB(5, 6, 25) * low
             var glow = RGB.zero
             for screen in screens {
-                glow += screen.color / (1 + 12 * simd_distance_squared(p, screen.position))
+                glow += screen.color * switches.screenLevel / (1 + 12 * simd_distance_squared(p, screen.position))
             }
             for fan in fans {
-                glow += RGB(0, 72, 81) / (1 + 28 * simd_distance_squared(p, fan))
+                glow += switches.appearance.pcLight.spill * switches.decorativeLevel / (1 + 28 * simd_distance_squared(p, fan))
             }
             tint += glow * low
         }
@@ -225,7 +231,7 @@ struct Daylight {
             let along = dx + dz
             let across = dx - dz
             let d = along * along * 0.85 + across * across * 4.8 + lamp.y * lamp.y * 0.23
-            color += RGB(222, 96, 7) * ((1 - strength * 0.87) / (1 + 1.75 * d * d))
+            color += RGB(222, 96, 7) * switches.lampLevel * ((1 - strength * 0.87) / (1 + 1.75 * d * d))
         }
         return color
     }
@@ -254,7 +260,7 @@ struct Daylight {
         for pool in penumbras {
             contact = max(contact, pool.coverage([x,z]) * (1 - 0.62 * strength))
         }
-        let wood = RGB(177, 86, 33) * shade + RGB(repeating: grain + 10 * sin(4 * board))
+        let wood = switches.appearance.theme.floor * shade + RGB(repeating: grain + 10 * sin(4 * board))
         var light = illuminate(wood, at: [x, 0, z], sunScale: 1.15)
         light += reflections(x: x, z: z) * (1 + grain * 0.024)
         return light * ((1 - contact) * (1 - bevel * 0.18 - seam * 0.11)) + [5, 2, 6]
@@ -266,9 +272,10 @@ struct Daylight {
         let corner = min(p.x + p.z + 2 * s, y)
         let texture = 3 * sin(9 * u + 3 * y + cos(11 * u - y)) * cos(7 * y + 2 * u) + 1.4 * cos(19 * u - 23 * y)
         let occlusion = 0.60 + 0.40 * smooth(corner * 1.45)
-        let base = wall == .left ? RGB(164, 100, 67) : RGB(187, 120, 74)
+        let base = switches.appearance.theme.plaster(wall)
         let tint = base * occlusion + RGB(repeating: texture - y * 9)
-        var color = illuminate(tint, at: p) + RGB(3, 1, 14)
+        let key: Float = switches.appearance.theme == .classic ? 1 : 0.76
+        var color = illuminate(tint, at: p, sunScale: key) + RGB(3, 1, 14)
         for window in openings {
             let horizontal = (wall == .left ? -u : u)
             if window.wall == wall {

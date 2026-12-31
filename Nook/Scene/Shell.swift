@@ -112,7 +112,7 @@ struct Shell {
         var paper = Shell(height: 288, light: light)
         let x: Float = 0.50, y: Float = 0.60
         paper.paint { a, b in
-            let ink = printColor(x: (a - 0.5) * 1.06, y: (0.5 - b) * 1.26)
+            let ink = printColor(x: (a - 0.5) * 1.06, y: (0.5 - b) * 1.26, theme: light.switches.appearance.theme)
             let fade = 0.97 + 0.035 * sin(18 * a + 8 * b) * cos(15 * b) - 0.09 * b
             let side = (a - 0.5) * 2 * x
             let offset = item.wall == .left ? Point(0.01, 0, -side) : Point(side, 0, 0.01)
@@ -137,9 +137,47 @@ struct Shell {
         return paper
     }
 
-    private static func printColor(x: Float, y: Float) -> Point {
+    /// Print in local paper coordinates, so the ink and tape stay with the
+    /// poster when it is lowered, rotated to the other wall or relit.
+    private static func printColor(x: Float, y: Float, theme: RoomTheme) -> Point {
         let dx = abs(x), dy = abs(y)
         if dx > 0.49 || dy > 0.59 { return [246, 202, 165] }
+        if theme == .coastal {
+            // Three offset breakers, the crest of each picked out in foam.
+            for layer in 0..<3 {
+                let t = Float(layer)
+                let wave = y + 0.42 - 0.19 * t - 0.091 * sin(7.5 * x + 1.8 * t)
+                if wave < -0.033 { return Point(18, 68, 109) + Point(3, 43, 26) * t }
+                if wave < 0 { return [239, 230, 186] }
+            }
+            if (x + 0.19) * (x + 0.19) + (y - 0.265) * (y - 0.265) < 0.031 { return [249, 87, 43] }
+            for i in 0..<2 {
+                let u = abs(x - 0.12 - 0.17 * Float(i)), v = y - 0.18 - 0.135 * Float(i)
+                if u < 0.115 && abs(v - u * 0.54) < 0.018 { return [25, 55, 96] }
+            }
+            return [254, 195, 91]
+        }
+        if theme == .sakura {
+            // A snow line, layered foothills and a plum branch crossing the sun.
+            let slope = abs(x - 0.085)
+            if y < -0.47 + abs(x) * 0.53 { return [61, 43, 101] }
+            if y < -0.43 + abs(x + 0.24) * 0.40 { return [111, 58, 123] }
+            if y < min(0.095, 0.17 - slope) {
+                if y > -0.048 + sin(x * 49) * 0.032 { return [250, 230, 184] }
+                return x < 0.1 - y * 0.35 ? [115, 93, 161] : [63, 70, 138]
+            }
+            let branch = y + 0.68 * x - 0.15
+            if x < 0 && abs(branch) < -0.08 * x { return [89, 46, 80] }
+            for i in 0...4 {
+                let a = Float(i)
+                let u = x + a * 0.102, v = y - a * 0.068 - (i.isMultiple(of: 2) ? 0.19 : 0.092)
+                let r = u*u + v*v
+                if r < 0.00062 { return [255, 195, 83] }
+                if r < 0.0058 + 0.002 * cos(5 * atan2(v, u)) { return [242, 87, 112] }
+            }
+            if (x - 0.16) * (x - 0.16) + (y - 0.193) * (y - 0.193) < 0.045 { return [239, 73, 62] }
+            return [255, 201, 168]
+        }
         if y < -0.39 + 0.11 * x { return [42, 63, 117] }
         let column = floorf((x + 0.55) * 7)
         if y < -0.18 + 0.15 * sin(11 * column) {
@@ -186,7 +224,7 @@ struct Shell {
         let a = p-x-y-z, b = p+x-y-z, c = p+x-y+z, d = p-x-y+z
         let e = p-x+y-z, f = p+x+y-z, g = p+x+y+z, h = p-x+y+z
         let tint = Point(Float(hex >> 16), Float((hex >> 8) & 255), Float(hex & 255))
-        let base = tint * light.trim
+        let base = light.switches.appearance.theme.trim(tint) * light.trim
         let faces: [([Point], Float)] = [
             ([e,h,g,f], 1.12), ([a,b,c,d], 0.42), ([d,c,g,h], 0.91),
             ([b,a,e,f], 0.53), ([a,d,h,e], 0.61), ([c,b,f,g], 0.71)

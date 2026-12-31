@@ -4,16 +4,31 @@ import SwiftUI
 final class Controls: ObservableObject {
     enum Dialog { case layouts, removeGroup, environment }
     let environment = RoomEnvironment()
+    let system = SystemMonitor()
+    let audio = RoomSound()
+    private var defaults: UserDefaults?
+    @Published var preferences = Preferences() {
+        didSet { settingsChanged(from: oldValue) }
+    }
+    @Published private(set) var overrides: Set<UUID> = []
+    private(set) var signals = SystemState()
+    private(set) var running = false
+    var openSettings: () -> Void = {}
+    var applyCamera: () -> Void = {}
+    var applyGraphics: () -> Void = {}
+    var updateLanguage: () -> Void = {}
+    var settingsWeather = false { didSet { updateWeather() } }
+    var sleeping = false { didSet { updateWeather(); audio.setSleeping(sleeping) } }
     @Published var dialog: Dialog?
     @Published private(set) var lighting: LightingPreset = .morning
     @Published private(set) var switches = RoomSwitches()
     @Published var following = false
     @Published var petID: UUID?
-    @Published var pinned = false
+    @Published var pinned = false { didSet { persist() } }
     @Published var problem: String?
     @Published var visible = false
-    @Published var fps = 60
-    @Published var side: CGFloat = 480
+    @Published var fps = 60 { didSet { persist(); applyRate() } }
+    @Published var side: CGFloat = 480 { didSet { persist(); applySize() } }
     var applySize: () -> Void = {}
     var applyRate: () -> Void = {}
     var refresh: (RoomLayout) throws -> Void = { _ in }
@@ -27,7 +42,7 @@ final class Controls: ObservableObject {
     let library: RoomLibrary
     @Published private(set) var readOnly = false
 
-    init(store: LayoutStore = LayoutStore()) {
+    init(store: LayoutStore = LayoutStore(), defaults: UserDefaults? = nil) {
         let library = RoomLibrary(store: store)
         self.library = library
         do {
@@ -38,15 +53,85 @@ final class Controls: ObservableObject {
             readOnly = true
             saveError = error.localizedDescription
         }
+        if let saved = Preferences.Saved.load(defaults) {
+            preferences = saved.preferences
+            fps = saved.fps
+            side = saved.side
+            pinned = saved.pinned
+            environment.clock = saved.clock
+            lighting = saved.clock.preset ?? .morning
+        }
+        self.defaults = defaults
+        audio.preferences = preferences.sound
+        environment.changed = { [weak self] in self?.persist() }
+        system.onChange = { [weak self] in self?.receive($0) }
+    }
+
+    private func persist() {
+        guard let defaults else { return }
+        let saved = Preferences.Saved(preferences: preferences, side: side, fps: fps,
+                                      pinned: pinned, clock: environment.clock)
+        if let data = try? JSONEncoder().encode(saved) { defaults.set(data, forKey: Preferences.Saved.key) }
+    }
+
+    func resolved(_ layout: RoomLayout) -> RoomSwitches {
+        switches.resolved(in: layout, preferences: preferences, state: signals, overrides: overrides)
+    }
+
+    private func updateWeather() {
+        environment.weather.setActive((running || settingsWeather) && !sleeping)
+    }
+
+    func setRunning(_ value: Bool) {
+        running = value
+        audio.setVisible(value)
+        updateWeather()
+        system.update(preferences.integrations, visible: value)
+    }
+
+    private func settingsChanged(from prior: Preferences) {
+        guard prior != preferences else { return }
+        persist()
+        if prior.language != preferences.language { updateLanguage() }
+        if prior.sound != preferences.sound { audio.preferences = preferences.sound }
+        if prior.camera != preferences.camera { applyCamera() }
+        if prior.antialiasing != preferences.antialiasing { applyGraphics() }
+        if prior.integrations != preferences.integrations {
+            system.update(preferences.integrations, visible: running)
+        }
+        if prior.display != preferences.display || prior.integrations != preferences.integrations {
+            refreshVisible()
+        }
+    }
+
+    private func refreshVisible() {
+        guard running else { return }
+        do {
+            try refresh(layout)
+            highlight(editing ? selected : nil)
+        } catch { feedback = error.localizedDescription }
+    }
+
+    private func receive(_ state: SystemState) {
+        let old = resolved(layout)
+        signals = state
+        if !editing && old != resolved(layout) { refreshVisible() }
+    }
+
+    func resumeAutomation() {
+        overrides = []
+        refreshVisible()
     }
 
     func switchRoom(to store: LayoutStore) throws {
         guard saveError == nil || readOnly else { throw RoomLibrary.Failure.unsaved }
         let loaded = try store.load()
         let previous = switches
+        let previousOverrides = overrides
+        overrides = []
         switches = RoomSwitches()
         do { try refresh(loaded) }
-        catch { switches = previous; throw error }
+        catch { switches = previous; overrides = previousOverrides; throw error }
         petID = nil
         following = false
         history = LayoutHistory(loaded)
@@ -68,11 +153,31 @@ final class Controls: ObservableObject {
         select(id)
         guard let item = selected else { return }
         let old = switches
+        let oldOverrides = overrides
+        let effective = resolved(layout)
+        let options = preferences.integrations
+        switch item.kind {
+        case .turntable where options.audio:
+            overrides.insert(item.id)
+            if effective.playing.contains(item.id) { switches.playing.insert(item.id) }
+            else { switches.playing.remove(item.id) }
+        case .monitor where options.foreground || options.idle:
+            overrides.insert(item.id)
+            switches.monitors[item.id] = effective.monitors[item.id]
+        case .deskLamp where options.power:
+            overrides.insert(item.id)
+            if !effective.off.contains(item.id) { switches.off.remove(item.id) }
+        default: break
+        }
         switches.activate(item, window: window)
-        guard old != switches else { return }
-        do { try refresh(layout) }
+        guard old != switches || overrides != oldOverrides else { return }
+        do {
+            try refresh(layout)
+            audio.click(at: layout.transform(item).position)
+        }
         catch {
             switches = old
+            overrides = oldOverrides
             feedback = error.localizedDescription
         }
     }
@@ -118,6 +223,7 @@ final class Controls: ObservableObject {
         guard !readOnly else { return }
         editing.toggle()
         if editing { following = false }
+        else if preferences.integrations != IntegrationOptions() { refreshVisible() }
         select(editing ? selection : nil)
     }
 

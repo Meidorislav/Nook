@@ -24,6 +24,7 @@ struct CatBrain {
     private var firstNap = true
     private var curiosity: Float = 0
     private var cooldown: Float = 0
+    var roaming = true
     private var wet = false
     var closedWindows: Set<UUID> = []
     private func visibleSill(_ spot: CatSpot) -> Bool {
@@ -190,6 +191,16 @@ struct CatBrain {
             startStep()
             return
         }
+        if !roaming && steps.isEmpty && frame.action != .reactingToUser {
+            if frame.action == .playing || frame.action == .grooming || frame.action == .lookingOutside {
+                enter(.sitting)
+            } else if spot == navigation.home {
+                enter(.sleeping)
+            } else {
+                enter(.sitting)
+            }
+            return
+        }
         if frame.action == .sleeping {
             firstNap = false
             if sky.deep > 0.48 {
@@ -236,7 +247,7 @@ struct CatBrain {
         frame.elapsed += dt
         frame.progress = min(1, frame.elapsed / duration)
         let raining = [.rain, .downpour, .storm].contains(sky.weather)
-        if autonomous, raining, !wet, navigation.hasWindow, sky.deep < 0.48, steps.isEmpty {
+        if autonomous, roaming, raining, !wet, navigation.hasWindow, sky.deep < 0.48, steps.isEmpty {
             // A desk can occupy the ledge. Prefer a chair facing the window
             // in that case, without crossing its backrest to reach the glass.
             let ledges = navigation.spots.filter(visibleSill)

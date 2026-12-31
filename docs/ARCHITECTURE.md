@@ -1,6 +1,6 @@
 # Nook architecture
 
-Stage 6 adds a moving cat and interactive objects to independently editable rooms. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Stage 7 connects independently editable rooms to optional sound, system signals and user preferences. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -33,7 +33,7 @@ Entering Edit returns the cat to its saved placement and stops camera tracking. 
 
 ## Lighting lifetime
 
-The lighting picker is a session preference. Changing it rebuilds the scene with the current layout, preserves selection and leaves the document and its history untouched. A failed refresh restores the previous preset. Schema 2 stores each cat’s home and optional coat. Window curtains and string lights are optional fields on the opening. Existing rooms keep their saved contents.
+The lighting preset persists in preferences. Changing it rebuilds the scene with the current layout, preserves selection and leaves the document and its history untouched. A failed refresh restores the previous preset. Schema 2 stores each cat’s home and optional coat. Window curtains and string lights are optional fields on the opening. Existing rooms keep their saved contents.
 
 [Window projections](../Nook/Scene/WindowShadow.swift) and [surface lighting](../Nook/Scene/SurfaceLight.swift) use the same poses as the editor. Only a committed change rebuilds the lighting. During a drag, the preview carries the previous surface colors. The camera changes city parallax independently. [Rendering notes](RENDERING.md) cover the final GPU pass.
 
@@ -72,11 +72,19 @@ A borderless NSPanel hosts the SwiftUI overlay and an MTKView. The first renderi
 - **Visible.** Evaluate time and weather, then apply enabled system responses and explicit user overrides. Advance the pet and animations with bounded frame deltas. Update only changed entities. Present at the selected cadence. While editing, reserve scene input for placement and pause autonomous pet movement.
 - **Hide, occlusion or sleep.** Pause the view, stop manual draws, animation, audio and polling. Cancel redundant requests. Drain in-flight work. Retain reusable resources within the memory target. Reopening derives current state directly without replaying missed frames or random events.
 
-`RoomEnvironment` owns the session clock and `WeatherService`. `SkyClock` uses civil time or maps elapsed seconds into the selected local day, including 23- and 25-hour days. `Atmosphere` evaluates light, weather and rare events without a renderer. The display link advances a separate visible-time counter for ambient animation. Visibility changes also cancel pending lookups, refresh timers and background light bakes. A new layout replaces all motion bindings together.
+`RoomEnvironment` owns the room clock and `WeatherService`. `SkyClock` uses civil time or maps elapsed seconds into the selected local day, including 23- and 25-hour days. `Atmosphere` evaluates light, weather and rare events without a renderer. The display link advances a separate visible-time counter for ambient animation. Visibility changes also cancel pending lookups, refresh timers and background light bakes. A new layout replaces all motion bindings together.
 
 The weather service stores up to eight rounded-coordinate readings in preferences. Selection never reuses a different location's forecast. With no solar events for the date, Nook falls back to local 06:00 and 18:00. `Go offline` removes the entire preference. See [Stage 5](STAGE-5.md) for lifecycle and offline checks.
 
 Individual light controls share the room clock. Resolve sunrise and sunset for the selected location's date. Derive lighting from continuous curves, then weather modifiers. An explicit lamp switch wins over automatic lighting. The camera, layout validator, weather mapping and pet state machine must be testable without a GPU. [Platform notes](PLATFORM.md) describe privacy and fallback behavior.
+
+## Settings and sound
+
+The app delegate hosts one independent settings window. `Controls` restores a versioned preferences snapshot from UserDefaults. The camera preset, theme, clock, sound levels and integration choices apply across rooms. Individual click overrides, sensor values and the active preview stay in memory. The Environment page can keep weather active while the renderer sleeps.
+
+`SystemMonitor` subscribes to enabled sources only while the scene runs. It samples CPU deltas, player output and seconds since activity away from the main actor. `RoomSwitches.resolved` combines these signals with the manual state by item identity. Scene refreshes preserve the placement tree and undo history.
+
+`RoomSound` lazily loads the mono clips. `SoundMix` projects sources onto the current camera axis and accounts for window covers and distance. Each voice receives its stereo gains, filtering and trigger counter through one atomic value. The AVAudioEngine callback ramps levels and limits peaks. The same render path runs offline in tests.
 
 ## Prototype findings
 

@@ -19,6 +19,26 @@ struct SurfaceLight {
         light.illuminate(base, at: world(p), receiver: receiver, sunScale: sunScale)
     }
 
+    /// Emissive faces keep their original UVs throughout a rebake. Their
+    /// palette samples share a separate swatch from any diffuse face.
+    func adjustEmission(_ mesh: StudyAtlas, pixels: inout [UInt8]) {
+        let switches = light.switches
+        let strength: Float
+        switch kind {
+        case .tower, .turntable: strength = switches.decorativeLevel
+        case .deskLamp, .bedsideLamp: strength = switches.lampLevel
+        case .monitor: strength = switches.screenLevel
+        default: return
+        }
+        let pc = switches.appearance.pcLight
+        guard strength != 1 || (kind == .tower && pc != .cyan) else { return }
+        for face in mesh.faces where face.emissive {
+            let pixel = Int(mesh.uv[face.range.lowerBound].x) * 4
+            let value = (kind == .tower ? pc.tint(face.color) : face.color) * strength
+            for c in 0..<3 { pixels[pixel + c] = UInt8(clamping: Int(value[c])) }
+        }
+    }
+
     /// Pack each polygon into a local patch of the filtered color atlas. The
     /// longest edges get more samples so a shadow can cross a single facet.
     func paint(_ mesh: StudyAtlas, pixels: inout [UInt8], coordinates: inout [SIMD2<Float>]) {
@@ -27,6 +47,7 @@ struct SurfaceLight {
         var column = 0, line = 0
         let fabric = kind == .duvet || kind == .pillow || kind == .chair
         let density: Float = fabric ? 48 : 22
+        let theme = light.switches.appearance.theme
         for face in mesh.faces where !face.emissive && face.range.lowerBound != mesh.topStart {
             let first = face.range.lowerBound
             let a = mesh.vertices[first]
@@ -63,7 +84,8 @@ struct SurfaceLight {
             }
             let steps = span / resolution
             let origin = a + u * lo.x + v * lo.y
-            let shadow = face.color * Point(0.20, 0.21, 0.38) + [4, 3, 10]
+            let pigment = theme.material(face.color, kind: kind)
+            let shadow = pigment * Point(0.20, 0.21, 0.38) + [4, 3, 10]
             let sunScale = fabric ? 0.21 + 0.36 * abs(normal.y) : 0.40 + 0.57 * abs(normal.y)
             // Bilinear sampling can cross a triangle edge on an MSAA
             // subsample. Duplicate the edge texels into a one-pixel gutter.
@@ -73,14 +95,14 @@ struct SurfaceLight {
                     let p = start + u * (Float(x) * steps.x)
                     let value = face.shade + (p.y - 0.65) * 0.22 + p.x * 0.17 - p.z * 0.10
                     let level = min(1, max(0, value))
-                    var base = shadow + (face.color - shadow) * level
+                    var base = shadow + (pigment - shadow) * level
                     if fabric {
                         let nap = sin(27 * p.x + 5 * p.z) * cos(30 * p.z + 11 * p.y)
                         base *= 1 + 0.041 * nap + 0.017 * sin(91 * p.x - 56 * p.y)
                     }
                     var result = sample(base, at: p * kind.scale, sunScale: sunScale)
                     if kind == .duvet {
-                        result += base * Point(0.04, 0.36, 0.11) * (1 - light.strength)
+                        result += base * theme.quiltBounce * (1 - light.strength)
                     }
                     if kind == .plant {
                         let bounce = p.y > 0.45 ? Point(0.19, 0.47, 0.20) : Point(0.53, 0.27, 0.04)

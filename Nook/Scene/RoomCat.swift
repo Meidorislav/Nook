@@ -48,9 +48,10 @@ final class RoomCat {
     }
 
     func animate(_ light: Daylight, sky: Atmosphere, time: TimeInterval,
-                 gaze: SIMD2<Float>?, active: Bool, highlighted: Bool) {
+                 gaze: SIMD2<Float>?, active: Bool, highlighted: Bool, roaming: Bool = true) {
         let delta = min(0.1, max(0, Float(time - (lastTime ?? time))))
         lastTime = time
+        brain.roaming = roaming
         brain.closedWindows = light.closedWindows
         brain.tick(delta, sky: sky, attention: gaze, autonomous: active)
         render(light, delta: delta, highlighted: highlighted)

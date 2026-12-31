@@ -53,7 +53,7 @@ struct EnvironmentView: View {
                     Button("Back", systemImage: "chevron.left") { choosingCity = false }
                         .labelStyle(.iconOnly)
                 }
-                Text(choosingCity ? "Weather source" : "Time & weather").font(.headline)
+                Text(LocalizedStringKey(choosingCity ? "Weather source" : "Time & weather")).font(.headline)
                 Spacer()
                 Button("Done", action: close)
             }
@@ -74,29 +74,20 @@ struct EnvironmentView: View {
     }
 
     private var mode: Binding<SkyClock.Mode> {
-        Binding(get: { environment.clock.mode }, set: { newMode in
-            var clock = environment.clock
-            let now = Date(), calendar = environment.calendar
-            let date = clock.date(at: now, calendar: calendar)
-            clock.minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
-            clock.mode = newMode
-            clock.preset = nil
-            clock.anchor = now
-            environment.clock = clock
-        })
+        Binding(get: { environment.clock.mode }, set: { environment.changeMode($0) })
     }
 
     @ViewBuilder private var settings: some View {
         Picker("Time", selection: mode) {
             Text("Live").tag(SkyClock.Mode.live)
             Text("Fixed").tag(SkyClock.Mode.fixed)
-            Text("Demo ×360").tag(SkyClock.Mode.demo)
+            Text("Demo ×\(environment.clock.speed)").tag(SkyClock.Mode.demo)
         }
         .pickerStyle(.segmented).labelsHidden()
 
         SkyReadout(environment: environment, weather: weather, visible: true) { date, sky in
             HStack {
-                Label(sky.phase, systemImage: sky.symbol)
+                Label(LocalizedStringKey(sky.phase), systemImage: sky.symbol)
                 Spacer()
                 Text(date, style: .time).monospacedDigit().fontWeight(.medium)
             }
@@ -112,7 +103,7 @@ struct EnvironmentView: View {
             Text("Automatic").tag(WeatherKind?.none)
             Divider()
             ForEach(WeatherKind.allCases, id: \.self) { kind in
-                Label(kind.title, systemImage: kind.symbol).tag(Optional(kind))
+                Label(LocalizedStringKey(kind.title), systemImage: kind.symbol).tag(Optional(kind))
             }
         }
         HStack {
@@ -135,9 +126,10 @@ struct EnvironmentView: View {
             HStack {
                 Image(systemName: weather.locationName == nil ? "globe" : "mappin")
                 VStack(alignment: .leading) {
-                    Text(weather.locationName ?? "Connect local weather").lineLimit(1)
-                    Text(weather.status ?? (weather.locationName == nil
-                        ? "Offline · Local time · Sun 06:00–18:00" : "Weather via Open-Meteo"))
+                    if let name = weather.locationName { (name == "My location" ? Text("My location") : Text(name)).lineLimit(1) }
+                    else { Text("Connect local weather") }
+                    Text(LocalizedStringKey(weather.status ?? (weather.locationName == nil
+                        ? "Offline · Local time · Sun 06:00–18:00" : "Weather via Open-Meteo")))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()

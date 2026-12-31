@@ -1,11 +1,12 @@
 import AppKit
 import Combine
 
-struct SkyClock: Equatable {
-    enum Mode: String, CaseIterable { case live, fixed, demo }
+struct SkyClock: Codable, Equatable {
+    enum Mode: String, CaseIterable, Codable { case live, fixed, demo }
 
     var mode: Mode = .live
     var minute = 480
+    var speed = 360
     var anchor = Date()
     var preset: LightingPreset?
     var override: WeatherKind?
@@ -25,7 +26,7 @@ struct SkyClock: Equatable {
               let fixed = calendar.date(bySettingHour: minute / 60, minute: minute % 60,
                                         second: 0, of: now) else { return now }
         if mode == .fixed { return fixed }
-        let offset = fixed.timeIntervalSince(interval.start) + now.timeIntervalSince(anchor) * 360
+        let offset = fixed.timeIntervalSince(interval.start) + now.timeIntervalSince(anchor) * Double(speed)
         let elapsed = offset.truncatingRemainder(dividingBy: interval.duration)
         return interval.start.addingTimeInterval(elapsed < 0 ? elapsed + interval.duration : elapsed)
     }
@@ -47,7 +48,8 @@ struct SkyClock: Equatable {
 @MainActor
 final class RoomEnvironment: ObservableObject {
     let weather = WeatherService()
-    @Published var clock = SkyClock()
+    @Published var clock = SkyClock() { didSet { changed() } }
+    var changed: () -> Void = {}
     private let seed = UInt64.random(in: 0...UInt64.max)
     private var seconds: TimeInterval = 0
 

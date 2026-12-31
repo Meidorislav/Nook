@@ -24,6 +24,12 @@ struct FrameClock {
 final class RoomView: MTKView, MTKViewDelegate {
     private var renderer: RealityRenderer?
     private var finish: FinishPass?
+    private var renderedSwitches: RoomSwitches?
+    private var renderedLayout: RoomLayout?
+
+    func applyGraphics() {
+        renderer?.cameraSettings.antialiasing = controls?.preferences.antialiasing == false ? .none : .multisample4X
+    }
     private let camera = Entity()
     private var orbit = OrbitCamera.room
     private var zoom: Float = 1
@@ -69,7 +75,9 @@ final class RoomView: MTKView, MTKViewDelegate {
                 let scene = try RealityRenderer()
                 scene.cameraSettings.colorBackground = .color(NSColor.clear.cgColor)
                 scene.cameraSettings.isToneMappingEnabled = false
-                scene.cameraSettings.antialiasing = .multisample4X
+                scene.cameraSettings.antialiasing = controls?.preferences.antialiasing == false ? .none : .multisample4X
+                orbit = controls?.preferences.camera.camera ?? .room
+                preferredFramesPerSecond = controls?.fps ?? 60
                 updateCamera()
                 try refresh(controls?.layout ?? .starter)
                 scene.entities.append(contentsOf: [camera, room.root])
@@ -82,7 +90,12 @@ final class RoomView: MTKView, MTKViewDelegate {
                 return
             }
         }
-        controls?.environment.weather.setActive(active)
+        controls?.setRunning(active)
+        if active, let controls,
+           renderedSwitches != controls.resolved(controls.layout) || renderedLayout != controls.layout {
+            do { try refresh(controls.layout) }
+            catch { controls.feedback = error.localizedDescription }
+        }
         if !active {
             room.pause()
             pointer = nil
@@ -113,9 +126,15 @@ final class RoomView: MTKView, MTKViewDelegate {
                     }
                 }
             }
-            room.animate(frame.sky, time: frame.time)
+            room.animate(frame.sky, time: frame.time, cpuLoad: controls?.signals.cpu,
+                         roaming: controls?.preferences.roaming ?? true)
             trackPet(delta: Float(dt))
-            let finished = try finish?.draw(renderer, deltaTime: dt, drawable: drawable,
+            if let controls, controls.preferences.sound.enabled, let switches = renderedSwitches {
+                let cat = controls.pet.flatMap { room.cats[$0.id] }
+                controls.audio.update(sky: frame.sky, layout: controls.layout, switches: switches, orbit: orbit,
+                                      catPosition: cat?.focus, catAction: cat?.brain.frame.action)
+            }
+            let finished = controls?.preferences.glow == false ? false : try finish?.draw(renderer, deltaTime: dt, drawable: drawable,
                                             preset: controls?.lighting ?? .morning, sky: frame.sky)
             if finished != true {
                 let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: drawable.texture))
@@ -148,8 +167,11 @@ final class RoomView: MTKView, MTKViewDelegate {
     func refresh(_ layout: RoomLayout) throws {
         let sky = controls?.environment.sample(at: Date()) ?? Atmosphere()
         let fallback: LightingPreset = sky.night > 0.5 ? .rainyNight : sky.gold > 0.5 ? .sunset : .morning
+        let switches = controls?.resolved(layout) ?? RoomSwitches()
         try room.display(layout, orbit: orbit, preset: fallback, sky: sky,
-                         switches: controls?.switches ?? RoomSwitches())
+                         switches: switches)
+        renderedSwitches = switches
+        renderedLayout = layout
         room.setEditing(controls?.editing == true)
     }
 
@@ -210,7 +232,7 @@ final class RoomView: MTKView, MTKViewDelegate {
         cancelDrag()
         lastFollow = false
         controls?.following = false
-        orbit = .room
+        orbit = controls?.preferences.camera.camera ?? .room
         zoom = 1
         controls?.select(nil)
         updateCamera()
@@ -269,7 +291,7 @@ final class RoomView: MTKView, MTKViewDelegate {
               dragOrigin == nil, let point, bounds.contains(point) else { room.hover(nil); return }
         let hit = pick(point)
         room.hover(hit, window: accessory(hit, at: point))
-        guard let id = controls.pet?.id, let cat = room.cats[id] else { return }
+        guard controls.preferences.cursor, let id = controls.pet?.id, let cat = room.cats[id] else { return }
         let center = orbit.project(cat.focus, viewport: bounds.size)
         let dx = Float(point.x - center.x), dy = Float(point.y - center.y)
         let radius = max(45, Float(bounds.height) * 0.63 / orbit.scale)

@@ -12,12 +12,14 @@ extension Study {
             m.emissive = true
             if display == .sunset {
                 landscape(m)
+            } else if display == .browser {
+                browser(m)
             } else {
                 m.box([0, 0.38, 0.006], [0.90, 0.48, 0.002], 0x0C0D1C)
                 m.face([[-0.45, 0.14, 0.008], [-0.31, 0.14, 0.008],
                         [0.05, 0.62, 0.008], [-0.45, 0.62, 0.008]], 0x121426)
             }
-            m.box([0.433, 0.124, 0.006], [0.017, 0.005, 0.002], display == .sunset ? 0x9DEBFC : 0xE47838)
+            m.box([0.433, 0.124, 0.006], [0.017, 0.005, 0.002], display == .sleep ? 0xE47838 : 0x9DEBFC)
             return
         }
         m.box([0, 0.38, 0.006], [0.90, 0.48, 0.002], 0x202337)
@@ -37,6 +39,45 @@ extension Study {
             if row < 6 {
                 m.box([-0.39, y, 0.011], [0.065, 0.012, 0.002], 0xFFB36C)
             }
+        }
+    }
+
+    /// A fictitious reading page drawn entirely from local geometry.
+    private static func browser(_ m: StudyMesh) {
+        func point(_ x: Float, _ y: Float, _ layer: Float) -> Point {
+            [(x - 45) * 0.01, 0.14 + y * 0.01, 0.006 + layer * 0.0007]
+        }
+        func band(_ x: Float, _ y: Float, _ w: Float, _ h: Float, _ layer: Float, _ color: Int) {
+            m.face([point(x, y, layer), point(x + w, y, layer),
+                    point(x + w, y + h, layer), point(x, y + h, layer)], color)
+        }
+        band(0, 0, 90, 48, 0, 0xDDE3DD)
+        band(0, 42, 90, 6, 1, 0x41456D)
+        for (i, tint) in [0xFD725B, 0xFFE366, 0x65DAAF].enumerated() {
+            m.disc(point(Float(i * 4 + 3), 45, 2), 0.012, 0.012, tint, front: true)
+        }
+        band(18, 43.5, 58, 3, 2, 0xB6C7CD)
+        band(82, 44, 5, 2, 2, 0xFAE0AB)
+
+        // A seaside postcard with a distant island and a striped sail.
+        band(4, 17, 47, 22, 1, 0x61C5DC)
+        m.disc(point(17, 30, 2), 0.059, 0.059, 0xFFE46A, front: true)
+        m.face([point(4, 24, 3), point(31, 24, 3), point(12, 31, 3), point(4, 28, 3)], 0x397A84)
+        band(4, 17, 47, 7, 4, 0x305385)
+        band(11, 21, 12, 1.4, 5, 0xF5A258)
+        band(13, 19, 9, 1, 5, 0xFBD68C)
+        band(30, 21, 16, 2, 5, 0x263953)
+        m.face([point(30, 24, 5), point(38, 24, 5), point(38, 37, 5)], 0xFFF9D1)
+        m.face([point(39, 24, 5), point(45, 24, 5), point(39, 34, 5)], 0xEF6853)
+        band(56, 35, 29, 4, 1, 0x283E6C)
+        for row in 0..<4 {
+            band(56, Float(30 - row * 4), row == 3 ? 17 : 28, 1.7, 1, 0x7292A4)
+        }
+        for i in 0..<3 {
+            let x = Float(i * 28 + 4)
+            band(x, 4, 9, 9, 1, [0xF3815C, 0xFEBA47, 0x279E9F][i])
+            band(x + 11, 10, 13, 2, 1, 0x34446B)
+            band(x + 11, 6, 9, 1.5, 1, 0x7893A5)
         }
     }
 
