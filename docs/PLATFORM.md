@@ -1,6 +1,6 @@
 # macOS and weather integrations
 
-Stage 0 establishes which signals Nook can use. The API review covers Apple’s public documentation and the macOS 26.5 SDK. Only the Open-Meteo requests below ran against a live service. The macOS behavior still needs tests in a signed app.
+The initial API review used the macOS 26.5 SDK. [Stage 7](STAGE-7.md) records the signed sandbox probe, the privacy defaults and the remaining system checks. The preview app uses the existing local storage location outside App Sandbox.
 
 ## Menu bar and window
 

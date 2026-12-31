@@ -1,4 +1,4 @@
-enum LightingPreset: String, CaseIterable, Sendable {
+enum LightingPreset: String, CaseIterable, Codable, Sendable {
     case morning, sunset, rainyNight
 
     var title: String {

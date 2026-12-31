@@ -53,8 +53,7 @@ final class WeatherService: ObservableObject {
         }
         let date = now()
         guard failed || reading.isStale(at: date) else { return nil }
-        let age = reading.fetchedAt.formatted(.relative(presentation: .named))
-        return "Cached weather from \(age)."
+        return "Cached weather"
     }
 
     func setActive(_ active: Bool) {

@@ -3,16 +3,24 @@ import Foundation
 /// Runtime controls are keyed by identity, independent of placement and parent.
 struct RoomSwitches: Equatable, Sendable {
     enum Display: Int {
-        case code, sunset, sleep
+        case code, sunset, sleep, browser
 
         var next: Display {
             switch self {
-            case .code: .sunset
+            case .code, .browser: .sunset
             case .sunset: .sleep
             case .sleep: .code
             }
         }
     }
+
+    var appearance = DisplayOptions()
+    var dimmed = false
+    var lowPower = false
+
+    var lampLevel: Float { lowPower ? 0.50 : 1 }
+    var decorativeLevel: Float { dimmed ? 0.24 : lowPower ? 0.44 : 1 }
+    var screenLevel: Float { lowPower ? 0.70 : 1 }
 
     var off: Set<UUID> = []
     enum WindowControl { case curtains, lights }

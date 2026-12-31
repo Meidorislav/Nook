@@ -251,6 +251,7 @@ struct StudyAtlas: Sendable {
                     uv[i].y = min(Float(surface.rows), max(2, uv[i].y))
                 }
             }
+            lighting.adjustEmission(self, pixels: &atlas)
             lighting.paint(self, pixels: &atlas, coordinates: &uv)
         }
         return (atlas, uv)

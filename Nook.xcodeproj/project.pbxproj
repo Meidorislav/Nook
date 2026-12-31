@@ -141,7 +141,7 @@
 			buildConfigurationList = 26AD017BB61D5B3AF56D0022 /* Build configuration list for PBXProject "Nook" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
+			knownRegions = (en, ru, Base);
 			mainGroup = 26AD017BB61D5B3AF56D0009;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;

@@ -15,6 +15,7 @@ final class WindowDressing {
     private var previousTime: TimeInterval?
     private var previousClosed = false
     private var previousMode = -1
+    private var previousBrightness: Float = 1
     var hovered: RoomSwitches.WindowControl?
     private var previousHover: RoomSwitches.WindowControl?
     private var previousSky: Atmosphere?
@@ -48,7 +49,7 @@ final class WindowDressing {
 
     private static let palette = Result { try WindowWeave.palette() }
 
-    func animate(closed: Bool, mode: Int, sky: Atmosphere, time: TimeInterval) {
+    func animate(closed: Bool, mode: Int, sky: Atmosphere, time: TimeInterval, brightness: Float = 1) {
         guard let mesh else { return }
         let delta = time - (previousTime ?? time)
         // A paused clock can still receive a user command. Apply it in one
@@ -61,6 +62,7 @@ final class WindowDressing {
         }
         let moving = curtains || (lights && mode == 1)
         if previousClosed == closed && previousMode == mode && previousHover == hovered &&
+            previousBrightness == brightness &&
             (!moving || delta == 0) && (!curtains || previousSky == sky) {
             previousTime = time
             return
@@ -68,9 +70,11 @@ final class WindowDressing {
         previousTime = time
         previousClosed = closed
         previousMode = mode
+        previousBrightness = brightness
         previousHover = hovered
         previousSky = sky
-        art.draw(curtains: curtains, lights: lights, travel: travel, mode: mode, sky: sky, time: Float(time), hovered: hovered)
+        art.draw(curtains: curtains, lights: lights, travel: travel, mode: mode, sky: sky, time: Float(time),
+                 hovered: hovered, brightness: brightness)
         art.upload(to: mesh)
     }
 }
@@ -137,20 +141,20 @@ struct WindowWeave {
     }
 
     mutating func draw(curtains: Bool, lights: Bool, travel: Float, mode: Int, sky: Atmosphere, time: Float,
-                       hovered: RoomSwitches.WindowControl? = nil) {
+                       hovered: RoomSwitches.WindowControl? = nil, brightness: Float = 1) {
         vertices.removeAll(keepingCapacity: true)
         highlight = hovered == .curtains ? 0.18 : 0
         if curtains {
             let pull = travel * travel * (3 - 2 * travel)
             for side: Float in [-1, 1] {
-                panel(side: side, pull: pull, warm: lights && mode != 2, sky: sky, time: time)
+                panel(side: side, pull: pull, warm: lights && mode != 2 ? brightness : 0, sky: sky, time: time)
             }
         }
         highlight = hovered == .lights ? 0.24 : 0
-        if lights { garland(mode: mode, time: time) }
+        if lights { garland(mode: mode, time: time, brightness: brightness) }
     }
 
-    private mutating func panel(side: Float, pull: Float, warm: Bool, sky: Atmosphere, time: Float) {
+    private mutating func panel(side: Float, pull: Float, warm: Float, sky: Atmosphere, time: Float) {
         // Gather at the tie, flare toward the hem and spread each pleat
         // across the opening as the inner edge is drawn toward the center.
         let rows: [Float] = [0, 0.045, 0.24, 0.43, 0.57, 0.61, 0.78, 0.92, 0.95, 1]
@@ -158,7 +162,7 @@ struct WindowWeave {
         let phase = sky.gold + 2 * sky.night
         let gust = time * 1.32 + side
         let amplitude = (0.008 + 0.035 * sky.wind) * (1 - pull)
-        let light = warm ? 0.40 * sky.night : 0
+        let light = warm * 0.40 * sky.night
         for row in 0..<(rows.count - 1) {
             let trim: Float = row == 7 || row == 0 ? 3 : 0
             let palette = phase + trim
@@ -185,7 +189,7 @@ struct WindowWeave {
         }
     }
 
-    private mutating func garland(mode: Int, time: Float) {
+    private mutating func garland(mode: Int, time: Float, brightness: Float) {
         func wire(_ i: Int) -> Point {
             let t = Float(i % 12) / 12
             return [Float(i) * 0.10 - 1.20, 0.73 - 0.14 * 4 * t * (1 - t), 0.081]
@@ -200,7 +204,8 @@ struct WindowWeave {
             quad(vertex(a - right, 6, 0.6), vertex(base - right, 6, 0.1),
                  vertex(base + right, 6, 0.3), vertex(a + right, 6, 0.8))
             let row = mode == 2 ? 6 : mode == 1 ? Float(7 + (i / 2) % 4) : 7
-            let pulse = mode == 1 ? 0.88 + 0.12 * sin(time * 2.6 + Float(i)) : 1
+            let wave: Float = mode == 1 ? 0.88 + 0.12 * sin(time * 2.6 + Float(i)) : 1
+            let pulse = mode == 2 ? 1 : wave * brightness
             let center = base - Point(0, 0.029, -0.003)
             let core = vertex(center + Point(0, 0.008, 0.005), row, pulse)
             func rim(_ j: Int) -> Vertex {

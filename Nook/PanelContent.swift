@@ -19,7 +19,7 @@ struct PanelContent: View {
                 CanvasView(room: room)
                 if let problem = controls.problem {
                     ContentUnavailableView("Cannot display room", systemImage: "cube",
-                                           description: Text(problem))
+                                           description: Text(LocalizedStringKey(problem)))
                 }
             }
             .overlay(alignment: .top) {
@@ -51,7 +51,7 @@ struct PanelContent: View {
                         Divider()
                         ForEach(LightingPreset.allCases, id: \.self) { preset in
                             Button { controls.setLighting(preset) } label: {
-                                Label(preset.title, systemImage: preset.symbol)
+                                Label(LocalizedStringKey(preset.title), systemImage: preset.symbol)
                             }
                         }
                     } label: {
@@ -74,7 +74,7 @@ struct PanelContent: View {
             .overlay(alignment: .bottom) {
                 if let message = controls.saveError ?? controls.feedback {
                     HStack {
-                        Text(message).font(.callout).lineLimit(3)
+                        Text(controls.preferences.language.text(message)).font(.callout).lineLimit(3)
                         if controls.saveError != nil && !controls.readOnly {
                             Button("Retry") { controls.save() }
                         }
@@ -109,9 +109,7 @@ struct PanelContent: View {
                 } else if let item = controls.selected {
                     let count = controls.layout.subtree(item.id).count - 1
                     VStack(spacing: 12) {
-                        Text(count == 1
-                             ? "Remove \(item.kind.title) and 1 attached item?"
-                             : "Remove \(item.kind.title) and \(count) attached items?")
+                        Text("Remove \(name(item)) and all attached items (\(count))?")
                             .fontWeight(.medium)
                         Text("Undo restores the whole group.").foregroundStyle(.secondary)
                         HStack {
@@ -130,14 +128,13 @@ struct PanelContent: View {
         .onChange(of: controls.visible) {
             if !controls.visible { controls.dialog = nil }
         }
-        .onChange(of: controls.side) { controls.applySize() }
-        .onChange(of: controls.fps) { controls.applyRate() }
+        .environment(\.locale, controls.preferences.language.locale)
     }
 
     private func catalog(_ title: String, _ kinds: [ItemKind]) -> some View {
-        Menu(title) {
+        Menu(LocalizedStringKey(title)) {
             ForEach(kinds, id: \.self) { kind in
-                Button(kind.title) { controls.add(kind) }
+                Button(LocalizedStringKey(kind.title)) { controls.add(kind) }
             }
         }
     }
@@ -145,16 +142,16 @@ struct PanelContent: View {
     private func name(_ item: RoomItem) -> String {
         let peers = controls.layout.items.filter { $0.kind == item.kind }
         if peers.count > 1, let index = peers.firstIndex(of: item) {
-            return "\(item.kind.title) \(index + 1)"
+            return "\(controls.preferences.language.text(item.kind.title)) \(index + 1)"
         }
-        return item.kind.title
+        return controls.preferences.language.text(item.kind.title)
     }
 
     private func label(_ item: RoomItem) -> String {
         if let parent = controls.layout.item(item.parentID) {
             return name(item) + "  ·  " + name(parent)
         }
-        if item.kind.mounted { return name(item) + "  ·  " + item.wall.rawValue.capitalized }
+        if item.kind.mounted { return name(item) + "  ·  " + controls.preferences.language.text(item.wall.rawValue.capitalized) }
         return name(item)
     }
 
@@ -164,14 +161,14 @@ struct PanelContent: View {
             Toggle("String lights", isOn: accessory(item, \.stringLights))
         }
         if let parent = controls.layout.item(item.parentID) {
-            Button("Select " + name(parent)) { controls.select(parent.id) }
+            Button("Select \(name(parent))") { controls.select(parent.id) }
         }
         if item.kind != .duvet && item.kind != .mattress {
             Menu("Nudge") {
                 Button("Left") { controls.nudge(-1, 0) }
                 Button("Right") { controls.nudge(1, 0) }
-                Button(item.kind.mounted ? "Up" : "Back") { controls.nudge(0, -1) }
-                Button(item.kind.mounted ? "Down" : "Forward") { controls.nudge(0, 1) }
+                Button(LocalizedStringKey(item.kind.mounted ? "Up" : "Back")) { controls.nudge(0, -1) }
+                Button(LocalizedStringKey(item.kind.mounted ? "Down" : "Forward")) { controls.nudge(0, 1) }
             }
         }
         let subtree = controls.layout.subtree(item.id)
@@ -234,7 +231,7 @@ struct PanelContent: View {
                     }
                 }
             } label: {
-                Text(controls.selected?.kind.title ?? "Drag an item")
+                Text(LocalizedStringKey(controls.selected?.kind.title ?? "Drag an item"))
                     .lineLimit(1).fontWeight(.medium)
             }
             .menuStyle(.borderlessButton)
@@ -271,15 +268,15 @@ struct PanelContent: View {
                     HStack(spacing: 6) {
                         Image(systemName: sky.symbol)
                         if let item = controls.selected {
-                            Text(item.kind.title).lineLimit(1)
+                            Text(LocalizedStringKey(item.kind.title)).lineLimit(1)
                         } else if let reading = weather.reading, environment.clock.override == nil {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text("\(Int(reading.temperature.rounded())) °C · \(sky.weather.title)")
-                                Text(weather.status == nil ? "Open-Meteo" : "Open-Meteo · Cached")
+                                Text("\(Int(reading.temperature.rounded())) °C · \(controls.preferences.language.text(sky.weather.title))")
+                                Text(LocalizedStringKey(weather.status == nil ? "Open-Meteo" : "Open-Meteo · Cached"))
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         } else {
-                            Text(sky.weather.title)
+                            Text(LocalizedStringKey(sky.weather.title))
                         }
                         Spacer()
                     }
@@ -300,6 +297,10 @@ struct PanelContent: View {
                 .help("Time & weather")
             }
             Menu {
+                Button("Settings…", systemImage: "gearshape", action: controls.openSettings)
+                    .keyboardShortcut(",", modifiers: .command)
+                Toggle("Sound", isOn: $controls.preferences.sound.enabled)
+                Divider()
                 Picker("Panel size", selection: $controls.side) {
                     ForEach([400, 480, 560], id: \.self) { side in
                         Text("\(side) pt").tag(CGFloat(side))
@@ -331,7 +332,7 @@ struct PanelContent: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
+        .help(Text(LocalizedStringKey(title)))
+        .accessibilityLabel(Text(LocalizedStringKey(title)))
     }
 }

@@ -8,7 +8,45 @@ final class RoomPanel: NSPanel {
 @main
 @MainActor
 final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    let controls = Controls()
+    let controls = Controls(defaults: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+                            ? .standard : nil)
+    private var settings: NSWindow?
+    private var settingsTitle: String { controls.preferences.language.text("Nook Settings") }
+
+    @objc private func showSettings() {
+        if settings == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 608),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.title = settingsTitle
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isReleasedWhenClosed = false
+            window.isMovableByWindowBackground = true
+            window.minSize = NSSize(width: 720, height: 520)
+            window.delegate = self
+            let host = NSHostingView(rootView: SettingsView(controls: controls))
+            host.sizingOptions = []
+            window.contentView = host
+            window.center()
+            window.setFrameAutosaveName("NookSettings")
+            settings = window
+        }
+        if !controls.pinned { hide() }
+        settings?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard notification.object as? NSWindow === settings else { return }
+        controls.audio.stopPreview()
+        controls.settingsWeather = false
+        settings = nil
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        controls.system.captureForeground()
+    }
     private lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private(set) lazy var room = RoomView()
     private lazy var panel = RoomPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -26,6 +64,11 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        controls.openSettings = { [weak self] in self?.showSettings() }
+        controls.updateLanguage = { [weak self] in
+            guard let self else { return }
+            self.settings?.title = self.settingsTitle
+        }
         guard let button = item.button else { return }
         let icon = NSImage(systemSymbolName: "house", accessibilityDescription: "Nook")
         icon?.isTemplate = true
@@ -59,6 +102,8 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .none
         room.controls = controls
+        controls.applyCamera = { [weak room] in room?.reset() }
+        controls.applyGraphics = { [weak room] in room?.applyGraphics() }
         controls.refresh = { [weak room] in try room?.refresh($0) }
         controls.highlight = { [weak room] in room?.highlight($0) }
         room.onFailure = { [weak controls] in controls?.problem = $0 }
@@ -105,7 +150,7 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // A nonactivating panel can lose key status without our app deactivating.
     // The global mouse monitor also covers clicks that never change the key window.
     func windowDidResignKey(_ notification: Notification) {
-        dismissIfTransient(at: NSEvent.mouseLocation)
+        if notification.object as? NSWindow === panel { dismissIfTransient(at: NSEvent.mouseLocation) }
     }
 
     func dismissIfTransient(at point: NSPoint) {
@@ -141,6 +186,7 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case NSWorkspace.screensDidWakeNotification: screensAsleep = false
         default: return
         }
+        controls.sleeping = screensAsleep || systemAsleep
         syncRenderer()
     }
 
@@ -152,6 +198,7 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === settings { return true }
         hide()
         return false
     }
@@ -164,13 +211,15 @@ final class NookApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func showMenu() {
         guard let button = item.button else { return }
         let menu = NSMenu()
-        menu.addItem(withTitle: controls.visible ? "Hide Nook" : "Show Nook",
+        let text = controls.preferences.language.text
+        menu.addItem(withTitle: text(controls.visible ? "Hide Nook" : "Show Nook"),
                      action: #selector(toggle), keyEquivalent: "").target = self
-        let pin = menu.addItem(withTitle: "Pin Window", action: #selector(togglePin), keyEquivalent: "")
+        let pin = menu.addItem(withTitle: text("Pin window"), action: #selector(togglePin), keyEquivalent: "")
         pin.state = controls.pinned ? .on : .off
         pin.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Nook", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: text("Settings…"), action: #selector(showSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: text("Quit Nook"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
     }
 }

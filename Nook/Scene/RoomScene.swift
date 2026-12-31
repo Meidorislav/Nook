@@ -45,6 +45,7 @@ final class RoomScene {
         func shape(_ item: RoomItem) -> Shape {
             Shape(kind: item.kind, variant: switches.variant(for: item))
         }
+        let castShadows = switches.appearance.shadows && !light.openings.isEmpty
         let objectsToLight = layout.items.enumerated().filter { !$0.element.kind.mounted && $0.element.kind != .cat }
         for (index, item) in objectsToLight {
             let pose = layout.pose(of: item)
@@ -57,7 +58,7 @@ final class RoomScene {
                 if library[kind] == nil {
                     library[kind] = try Decor.make(kind, daylight: 1)
                 }
-                if let source = library[kind], !light.windows.isEmpty {
+                if let source = library[kind], castShadows {
                     func cast(_ entity: Entity) {
                         if let model = entity.components[ModelComponent.self] {
                             for mesh in model.mesh.contents.models {
@@ -75,7 +76,7 @@ final class RoomScene {
             } else {
                 let mesh = try geometry[shape(item)] ?? Study.geometry(kind, daylight: 1, variant: switches.variant(for: item))
                 geometry[shape(item)] = mesh
-                if !light.windows.isEmpty && kind != .rug {
+                if castShadows && kind != .rug {
                     castMesh(mesh.vertices.map { world($0 * kind.scale) }, indices: mesh.indices, owner: index)
                 }
             }
@@ -196,20 +197,20 @@ final class RoomScene {
         relighting?.cancel()
     }
 
-    func animate(_ sky: Atmosphere, time: TimeInterval) {
+    func animate(_ sky: Atmosphere, time: TimeInterval, cpuLoad: Float? = nil, roaming: Bool = true) {
         for city in cities.values { city.animate(sky, time: time, acrossCorner: cities.count > 1) }
-        motion?.animate(sky, time: time)
+        motion?.animate(sky, time: time, cpuLoad: cpuLoad)
         relighting?.update(sky)
         guard let light = relighting?.light else { return }
         for (id, trim) in dressings {
             trim.animate(closed: light.switches.closed.contains(id), mode: light.switches.lightModes[id] ?? 0,
-                         sky: sky, time: time)
+                         sky: sky, time: time, brightness: light.switches.decorativeLevel)
         }
         guard !editing else { return }
         let primary = activeCat.flatMap { cats[$0] == nil ? nil : $0 } ?? layout.items.first { $0.kind == .cat }?.id
         for (id, cat) in cats {
             cat.animate(light, sky: sky, time: time, gaze: id == primary ? attention : nil,
-                        active: id == primary, highlighted: hovered == id)
+                        active: id == primary, highlighted: hovered == id, roaming: roaming)
         }
         updateNudge(primary.flatMap { cats[$0] })
     }

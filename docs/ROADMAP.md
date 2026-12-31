@@ -1,6 +1,6 @@
 # Nook roadmap
 
-**Current stage — 6.** See [cat and interaction checks](STAGE-6.md), [environment captures](STAGE-5.md), [lighting comparisons](STAGE-4.md), [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
+**Current stage — 7.** See [settings and sound checks](STAGE-7.md), [cat and interaction checks](STAGE-6.md), [environment captures](STAGE-5.md), [lighting comparisons](STAGE-4.md), [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
 
 Use a focused branch and PR for each stage. Run the relevant checks, merge on GitHub with a merge commit and verify that the branch tip is part of main.
 
@@ -61,9 +61,10 @@ Use a focused branch and PR for each stage. Run the relevant checks, merge on Gi
 
 ## 7. System features and personalization
 
-Add localized settings, optional login registration, opt-in system signals, sound controls and appearance variants. Confirm capability and privacy behavior in a signed sandbox.
-
-**Check** — test each permission and opt-out independently, initial silence, login registration changes, both languages, focus filters and manual overrides. Verify graceful behavior without weather access or any integrations.
+- [x] Add an English and Russian settings window, appearance variants, graphics options and persistent preferences.
+- [x] Provide optional login registration and six independent local integrations with per-item overrides.
+- [x] Mix nine effects with master and individual controls, camera-relative stereo, previews and an initially silent room.
+- [x] Check [sandbox sensor availability, offline audio, both languages and fallback behavior](STAGE-7.md). Login registration and Focus changes use controlled tests. Live approval and revocation remain distribution checks.
 
 ## 8. Profiling and release
 

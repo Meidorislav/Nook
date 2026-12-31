@@ -2,11 +2,11 @@
 
 A small 3D programmer’s apartment for the macOS menu bar, built with AppKit, SwiftUI, RealityKit and MetalKit.
 
-**Stage 6 · Meet the cat.** A ginger tabby sleeps on the rug, wakes up to play and finds a way onto the bed. Move the desk away from the window and the cat can climb onto the sill to watch the rain.
+**Stage 7 · Make it yours.** Change the finishes, mix the sounds around your desk or let the room react to your Mac. Your furniture, windows and cat keep their places.
 
-| Morning | Say hello | Rain at the window |
+| Classic | Coastal | Sakura |
 | --- | --- | --- |
-| ![Starter room](docs/screenshots/stage-6-room.png) | ![Ginger tabby looking toward the camera](docs/screenshots/stage-6-hello.png) | ![Cat beside rain on the glass](docs/screenshots/stage-6-window-detail.png) |
+| ![Warm wood and a green quilt](docs/screenshots/stage-7-classic.png) | ![Blue walls and an orange quilt](docs/screenshots/stage-7-coastal.png) | ![Pink plaster and a lilac quilt](docs/screenshots/stage-7-sakura.png) |
 
 [Download a macOS preview](https://github.com/Meidorislav/Nook/releases) or build from source. Preview builds are ad hoc signed and lack Apple notarization. macOS may block a downloaded app.
 
@@ -21,10 +21,21 @@ xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Release \
 open .build/xcode/Build/Products/Release/Nook.app --args --show
 ```
 
-- Click the house in the menu bar to show or hide Nook. Right-click for Pin Window and Quit. An unpinned panel closes when you click outside it.
+- Click the house in the menu bar to show or hide Nook. Right-click for **Settings…**, pinning and Quit. An unpinned panel closes when you click outside it.
 - Drag to orbit and pinch to zoom. Double-click empty space or use the reset button to restore the camera. Click an object to see its name in the footer.
 - Use the sun icon beside the pin for **Morning**, **Sunset** and **Rainy night**. Choose **Live time & automatic weather** to clear these overrides.
-- Use the gear for 400, 480 or 560 pt panels and 30 or 60 fps. Display choices last until quit.
+- Use the gear to open **Settings…**, toggle sound or choose a panel size and frame rate. Preferences survive relaunch.
+
+## Settings
+
+- **General** offers launch at login, pinning and English or Russian. Move the app to Applications if macOS cannot find the login item. Open Settings from the house without starting the 3D scene.
+- **Appearance** changes the room theme, camera, lighting and PC lights. **Graphics** controls antialiasing, shadows, particles and glow. **Pet** controls the coat, independent trips and pointer tracking.
+- **Sound** starts off. Play a short solo preview or enable room sound for a live stereo mix. Try a rainy night, orbit the room and close the curtains. Adjust the main volume or any of the nine effects. Hide the room to fade out ambient audio.
+- **Integrations** are independent and off by default. Let the monitor follow a code editor, browser or idle time. Link fans to CPU load, desk lighting to power, the turntable to a supported player or decorative lighting to a configured Focus filter. Click a device to control it manually. **Resume automatic control** clears those overrides.
+
+![Sound controls](docs/screenshots/stage-7-sound.png)
+
+The player check reads an active output flag. Muted playback can still spin the record. Nook reads no audio samples, screen contents, text or track names. See [Stage 7 checks and limitations](docs/STAGE-7.md).
 
 ## Meet the cat
 
@@ -35,15 +46,15 @@ open .build/xcode/Build/Products/Release/Nook.app --args --show
 
 ## Switches
 
-Click a lamp to switch it on or off. Click the monitor to cycle through code, a sunset and sleep. Add a **Turntable** from **Decor** and click to start or stop the record. Playback is silent.
+Click a lamp to switch it on or off. Click the monitor to cycle through code, a sunset and sleep. Add a **Turntable** from **Decor** and click to start or stop the record. With room sound enabled, a spinning record adds vinyl crackle.
 
 Select a window in Edit and open the center menu to add **Curtains** or **String lights**. In the regular view, click the fabric to draw it or the strand to cycle between warm, colorful and off. These attachments move with the window. Switch positions last for the current room session.
 
 ## Time and weather
 
-Click the weather or clock along the bottom edge. Choose **Live** to follow the clock, **Fixed** to scrub through a day or **Demo ×360** to speed up time. Weather can follow the selected city or stay on any of eight conditions. Strong wind works independently. Storm lighting is opt-in. Pause room and city motion to keep the view still while the clock runs.
+Click the weather or clock along the bottom edge. Choose **Live** to follow the clock, **Fixed** to scrub through a day or **Demo** to speed up time. Choose the multiplier in **Settings → Environment**. Weather can follow the selected city or stay on any of eight conditions. Strong wind works independently. Storm lighting is opt-in. Pause room and city motion to keep the view still while the clock runs.
 
-Nook starts offline with local time and daylight from 06:00 to 18:00. Choose **Connect local weather** to search for a city or request one location fix. Search sends only submitted queries. Weather requests send coordinates rounded to 0.01°. Nook uses the city's time zone, sunrise and sunset when available. It keeps recent readings locally, refreshes about every 30 minutes while visible and shows the age of stale data in settings. Choose **Go offline** to forget the location and cache. Time and weather overrides last until quit.
+Nook starts offline with local time and daylight from 06:00 to 18:00. Choose **Connect local weather** to search for a city or request one location fix. Search sends only submitted queries. Weather requests send coordinates rounded to 0.01°. Nook uses the city's time zone, sunrise and sunset when available. It keeps recent readings locally, refreshes about every 30 minutes while the room or Environment settings are open and shows the age of stale data in settings. Choose **Go offline** to forget the location and cache. Time and weather overrides persist across launches.
 
 Weather scenes interpret data from [Open-Meteo](https://open-meteo.com/). City names come from [GeoNames](https://www.geonames.org/). See [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and the [service and privacy notes](docs/PLATFORM.md#location-weather-and-daylight).
 
@@ -70,7 +81,7 @@ xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Debug \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode test
 ```
 
-For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 6 results](docs/STAGE-6.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
+For a quick command-line build, use `swift build`. With full Xcode, `swift test` runs the tests that do not require the application host. See [Stage 7 results](docs/STAGE-7.md) for visual comparisons, checks and current limitations. [Stage 1](docs/STAGE-1.md) contains the original Metal trace results.
 
 ## Concept art
 

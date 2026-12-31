@@ -15,7 +15,7 @@ struct PetMenu: View {
                     }
                 }
             }
-            Button(controls.following ? "Return to room" : "Follow cat",
+            Button(LocalizedStringKey(controls.following ? "Return to room" : "Follow cat"),
                    systemImage: controls.following ? "arrow.down.right.and.arrow.up.left" : "viewfinder") {
                 controls.following.toggle()
             }
@@ -28,7 +28,7 @@ struct PetMenu: View {
             if !targets.isEmpty {
                 Menu("Visit") {
                     ForEach(targets, id: \.self) { kind in
-                        Button(kind == .window ? "Windowsill" : kind.title) {
+                        Button(LocalizedStringKey(kind == .window ? "Windowsill" : kind.title)) {
                             room.ask(.visit(kind), of: pet.id)
                         }
                     }
@@ -37,7 +37,7 @@ struct PetMenu: View {
             Divider()
             Picker("Coat", selection: Binding(get: { pet.coat ?? .ginger }, set: { controls.setCoat($0) })) {
                 ForEach(CatCoat.allCases, id: \.self) { coat in
-                    Text(coat.rawValue.capitalized).tag(coat)
+                    Text(LocalizedStringKey(coat.rawValue.capitalized)).tag(coat)
                 }
             }
             .disabled(controls.readOnly)
