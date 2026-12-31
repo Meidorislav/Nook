@@ -102,7 +102,7 @@ final class RoomScene {
             if let corner = panel.children.first { try next.bind(corner, .corner) }
         }
         for wall in Wall.allCases where light.windows.contains(where: { $0.wall == wall }) {
-            let retained = cities[wall]?.preset == preset ? cities[wall] : nil
+            let retained = cities[wall].flatMap { $0.isAnimated || $0.preset == preset ? $0 : nil }
             views[wall] = try retained ?? City(preset: preset)
         }
         var fabrics: [UUID: WindowDressing] = [:]
@@ -192,7 +192,12 @@ final class RoomScene {
         parallax(orbit)
     }
 
+    var awaitingFrame: Bool {
+        (!cities.isEmpty && CitySurface.ready == nil) || relighting?.awaitingFrame == true
+    }
+
     func pause() {
+        if case .success(let pipeline) = CitySurface.ready { pipeline.allowEviction() }
         hover(nil)
         relighting?.cancel()
     }
@@ -230,6 +235,7 @@ final class RoomScene {
         for id in preview.subtree(item.id) {
             guard let object = objects[id], let candidate = preview.item(id) else { continue }
             let pose = preview.transform(candidate)
+            cats[id]?.invalidatePlacement()
             object.position = pose.position
             object.orientation = simd_quatf(angle: pose.angle, axis: [0, 1, 0])
         }

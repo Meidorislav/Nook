@@ -11,6 +11,8 @@ final class RoomCat {
     private let shadow: ModelEntity
     private(set) var brain: CatBrain
     private var lastTime: TimeInterval?
+    private var lastTransform: (position: SIMD3<Float>, yaw: Float, scale: Float)?
+    private var lastOpacity: Float?
     private var resting = true
     private var lightTint = SIMD3<Float>.one
     private var lastFrame: CatFrame?
@@ -40,7 +42,11 @@ final class RoomCat {
         brain.request(command)
     }
 
+    // Placement previews can move the root independently of the rig.
+    func invalidatePlacement() { lastTransform = nil }
+
     func reset(_ light: Daylight) {
+        invalidatePlacement()
         brain = CatBrain(navigation: brain.navigation, seed: .random(in: 0...UInt64.max))
         lastTime = nil
         lastFrame = nil
@@ -60,9 +66,13 @@ final class RoomCat {
     private func render(_ light: Daylight, delta: Float, highlighted: Bool) {
         var frame = brain.frame
         resting = frame.action == .sleeping
-        root.position = brain.position
-        root.orientation = simd_quatf(angle: brain.yaw, axis: [0, 1, 0])
-        root.scale = .init(repeating: brain.scale)
+        if lastTransform?.position != brain.position || lastTransform?.yaw != brain.yaw ||
+            lastTransform?.scale != brain.scale {
+            lastTransform = (brain.position, brain.yaw, brain.scale)
+            root.transform = Transform(scale: .init(repeating: brain.scale),
+                                       rotation: simd_quatf(angle: brain.yaw, axis: [0, 1, 0]),
+                                       translation: brain.position)
+        }
         let sample = light.illuminate([176, 176, 176], at: focus)
         let target = simd_clamp(sample / 215 + SIMD3(0.18, 0.16, 0.15),
                                 [0.72, 0.63, 0.70], [1.19, 1.16, 1.12])
@@ -77,14 +87,21 @@ final class RoomCat {
         // Fade before the center crosses the edge of a raised surface.
         let flight = min(1, max(0, (frame.progress - 0.18) / 0.64))
         let visibility = airborne ? max(0, 1 - 4.8 * min(flight, 1-flight)) : 1
-        shadow.isEnabled = visibility > 0
+        if shadow.isEnabled != (visibility > 0) { shadow.isEnabled = visibility > 0 }
         if shadow.isEnabled {
-            shadow.position = [0, 0.005 - lift / brain.scale, 0]
+            let point = SIMD3<Float>(0, 0.005 - lift / brain.scale, 0)
+            if shadow.position != point { shadow.position = point }
             let small = brain.spot.kind == .window || brain.spot.kind == .chair
             let length: Float = small ? 0.56 : 0.87
             let size: SIMD3<Float> = resting ? [0.98, 1, 0.75] : [0.61, 1, length]
-            shadow.scale += (size - shadow.scale) * (delta > 0 ? 1 - exp(-8*delta) : 1)
-            shadow.components.set(OpacityComponent(opacity: visibility * (resting ? 0.78 : 0.57)))
+            let scale = shadow.scale
+            let next = scale + (size - scale) * (delta > 0 ? 1 - exp(-8*delta) : 1)
+            if next != scale { shadow.scale = next }
+            let opacity = visibility * (resting ? 0.78 : 0.57)
+            if opacity != lastOpacity {
+                lastOpacity = opacity
+                shadow.components.set(OpacityComponent(opacity: opacity))
+            }
         }
     }
 

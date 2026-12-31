@@ -98,6 +98,41 @@ struct CityTests {
         #expect(bounds.extents.z < 0.001)
     }
 
+    @Test func purgedCityAtlasRestoresAllSlicesBeforeDrawing() async throws {
+        let pipeline = try CitySurface.Pipeline()
+        func checksum() throws -> UInt64 {
+            let fence = try #require(pipeline.queue.makeCommandBuffer())
+            fence.commit()
+            fence.waitUntilCompleted()
+            let atlas = pipeline.atlas
+            var total: UInt64 = 0
+            for slice in 0..<atlas.arrayLength {
+                for level in 0..<atlas.mipmapLevelCount {
+                    let width = atlas.width >> level, height = atlas.height >> level
+                    var pixels = [UInt32](repeating: 0, count: width * height)
+                    atlas.getBytes(&pixels, bytesPerRow: width * 4, bytesPerImage: pixels.count * 4,
+                                   from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: level, slice: slice)
+                    total += pixels.reduce(UInt64(0)) { $0 + UInt64($1) }
+                }
+            }
+            return total
+        }
+        let original = try checksum()
+        #expect(original > 0)
+        pipeline.allowEviction()
+        for _ in 0..<200 {
+            if pipeline.atlas.setPurgeableState(.keepCurrent) == .volatile { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let old = pipeline.atlas.setPurgeableState(.empty)
+        #expect(old == .volatile || old == .empty)
+        try pipeline.ensureResident()
+        #expect(try checksum() == original)
+        pipeline.allowEviction()
+        try pipeline.ensureResident()
+        #expect(pipeline.atlas.setPurgeableState(.keepCurrent) == .nonVolatile)
+    }
+
     @Test func metalSkyReactsToTimeWeatherEventsAndCamera() async throws {
         await CitySurface.preparation.value
         let pipeline = try #require(CitySurface.ready).get()

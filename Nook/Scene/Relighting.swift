@@ -75,6 +75,8 @@ final class Relighting {
     private var textures: [TextureResource] = []
     private var imported: [(Int, Entity)] = []
     private var job: Task<Void, Never>?
+    private var deferred = false
+    var awaitingFrame: Bool { deferred || job != nil }
     private(set) var light: Daylight
     private var lastStart = -Double.infinity
     let layout: RoomLayout
@@ -96,15 +98,19 @@ final class Relighting {
     func bindImported(_ entity: Entity, index: Int) { imported.append((index, entity)) }
 
     func cancel() {
+        deferred = false
         job?.cancel()
         job = nil
         lastStart = -Double.infinity
     }
 
     func update(_ sky: Atmosphere) {
+        deferred = false
         guard job == nil, !light.windows.isEmpty, sky.needsLighting(from: light.sky) else { return }
         let now = CACurrentMediaTime()
-        guard now - lastStart >= 0.13 else { return }
+        // A paused sky can still change twice inside the throttle window.
+        deferred = now - lastStart < 0.13
+        guard !deferred else { return }
         lastStart = now
         let input = LightBake(layout: layout, switches: light.switches, casters: casters, receivers: receivers)
         let worker = Task.detached(priority: .userInitiated) { try input.render(sky) }

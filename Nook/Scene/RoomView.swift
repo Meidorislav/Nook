@@ -1,4 +1,5 @@
 @preconcurrency import QuartzCore
+import Combine
 import MetalKit
 import RealityKit
 import os
@@ -39,7 +40,49 @@ final class RoomView: MTKView, MTKViewDelegate {
     private var dragged = false
     private let logger = Logger(subsystem: "com.meidorislav.Nook", category: "Rendering")
     private(set) var submissions = 0
-    weak var controls: Controls?
+    private var observations = Set<AnyCancellable>()
+    private var refreshTask: Task<Void, Never>?
+    private var settlingFrames = 0
+
+    weak var controls: Controls? {
+        didSet {
+            observations.removeAll()
+            guard let controls else { return }
+            let workspace = NSWorkspace.shared
+            let accessibility = workspace.notificationCenter
+                .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+                .map { _ in () }
+            controls.objectWillChange
+                .merge(with: controls.environment.objectWillChange,
+                       controls.environment.weather.objectWillChange, accessibility)
+                .sink { [weak self] in self?.requestFrames() }
+                .store(in: &observations)
+        }
+    }
+
+    // A paused simulation can still receive a new sky, camera or layout.
+    // Re-arm the display link briefly for interaction and texture uploads.
+    private func requestFrames() {
+        guard clock.running else { return }
+        refreshTask?.cancel()
+        refreshTask = nil
+        settlingFrames = 3
+        if isPaused { isPaused = false }
+    }
+
+    private func settle(_ controls: Controls, sky: Atmosphere) {
+        let environment = controls.environment
+        guard environment.motionPaused, environment.clock.mode != .demo, !room.awaitingFrame else { return }
+        if settlingFrames > 0 { settlingFrames -= 1; return }
+        isPaused = true
+        // Live solar light and thunder continue on a stationary scene.
+        let storm = controls.preferences.sound.enabled && sky.weather == .storm
+        guard environment.clock.mode == .live || storm else { return }
+        refreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(100))
+            if !Task.isCancelled { self?.requestFrames() }
+        }
+    }
     private let room = RoomScene()
     private var tracking: NSTrackingArea?
     private var pointer: CGPoint?
@@ -97,11 +140,28 @@ final class RoomView: MTKView, MTKViewDelegate {
             catch { controls.feedback = error.localizedDescription }
         }
         if !active {
+            refreshTask?.cancel()
+            refreshTask = nil
             room.pause()
             pointer = nil
         }
         clock.setRunning(active)
-        isPaused = !active
+        if active {
+            // Present a warm room without waiting for the display link to
+            // restart. Do this after AppKit has finished the visibility change.
+            if submissions > 0 {
+                let count = submissions
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.clock.running, self.submissions == count else { return }
+                    self.draw()
+                }
+            }
+            requestFrames()
+        } else {
+            isPaused = true
+            releaseDrawables()
+            finish?.releaseTargets()
+        }
         logger.info("Running \(active), total submissions \(self.submissions)")
     }
 
@@ -143,6 +203,7 @@ final class RoomView: MTKView, MTKViewDelegate {
                 })
             }
             submissions += 1
+            if let controls { settle(controls, sky: frame.sky) }
         } catch {
             setRunning(false)
             self.renderer = nil
@@ -150,7 +211,7 @@ final class RoomView: MTKView, MTKViewDelegate {
         }
     }
 
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { requestFrames() }
 
     private func updateCamera() {
         orbit.scale = orbit.fittedSpan * zoom
@@ -170,6 +231,7 @@ final class RoomView: MTKView, MTKViewDelegate {
         let switches = controls?.resolved(layout) ?? RoomSwitches()
         try room.display(layout, orbit: orbit, preset: fallback, sky: sky,
                          switches: switches)
+        requestFrames()
         renderedSwitches = switches
         renderedLayout = layout
         room.setEditing(controls?.editing == true)
@@ -211,7 +273,7 @@ final class RoomView: MTKView, MTKViewDelegate {
         let target = cat?.focus ?? OrbitCamera.room.target
         let span: Float = cat == nil ? 1 : followZoom
         lastFollow = true
-        let instant = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || controls?.editing == true
+        let instant = controls?.environment.motionPaused == true || controls?.editing == true
         let amount: Float = instant ? 1 : 1 - exp(-8 * delta)
         var angle = followAzimuth
         if let yaw = cat?.brain.chairYaw, !manualAngle, !instant {
@@ -286,6 +348,7 @@ final class RoomView: MTKView, MTKViewDelegate {
     }
 
     func aim(at point: CGPoint?) {
+        requestFrames()
         pointer = point
         guard let controls, !controls.editing, controls.dialog == nil,
               dragOrigin == nil, let point, bounds.contains(point) else { room.hover(nil); return }
@@ -328,6 +391,7 @@ final class RoomView: MTKView, MTKViewDelegate {
         guard let start = dragOrigin else { return }
         let dx = p.x - start.x, dy = p.y - start.y
         guard dragged || hypot(dx, dy) > 3 else { return }
+        requestFrames()
         dragged = true
         if let moving, let controls {
             let item = orbit.dragged(moving, in: controls.layout, from: start, to: p, viewport: bounds.size)
@@ -397,6 +461,7 @@ final class RoomView: MTKView, MTKViewDelegate {
 
     override func magnify(with event: NSEvent) {
         guard dragOrigin == nil else { return }
+        requestFrames()
         zoom = min(1.35, max(lastFollow ? 0.24 : 0.37, zoom * exp(-Float(event.magnification))))
         if controls?.following == true { followZoom = zoom }
         else { lastFollow = false }

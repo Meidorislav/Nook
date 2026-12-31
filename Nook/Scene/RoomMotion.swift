@@ -42,6 +42,8 @@ final class RoomMotion {
     private var dust: [(mote: Entity, origin: Point)] = []
     private let hasWindow: Bool
     private var fanDrive = FanDrive()
+    private var lastBrightness: Float?
+    private var characterCounts: [Float] = []
 
     init(layout: RoomLayout, objects: [UUID: Entity], root: Entity, light: Daylight,
          previous: RoomMotion? = nil) throws {
@@ -79,6 +81,7 @@ final class RoomMotion {
                 let next = bar("Code", .init(srgbRed: 0.32, green: 0.81, blue: 0.74, alpha: 1))
                 let cursor = bar("Caret", .white)
                 cursor.scale = [0.009, 0.026, 0.002]
+                characterCounts.append(-1)
                 screens.append((line, next, cursor, badge))
             case .mug where effects:
                 let mesh = MeshResource.generateCylinder(height: 1, radius: 0.5)
@@ -178,16 +181,20 @@ final class RoomMotion {
         typeCode(sky, time: t)
         guard !dust.isEmpty else { return }
         let brightness = (sky.day + sky.gold) * (1 - sky.cloud)
-        sunbeam.isEnabled = brightness > 0.03
-        guard sunbeam.isEnabled else { return }
-        sunbeam.components.set(OpacityComponent(opacity: 0.62 * brightness))
+        if brightness != lastBrightness {
+            lastBrightness = brightness
+            sunbeam.isEnabled = brightness > 0.03
+            sunbeam.components.set(OpacityComponent(opacity: 0.62 * brightness))
+        }
+        guard brightness > 0.03 else { return }
         // Key the motion by position so a changing shadow only affects
         // samples that enter or leave the light.
         for particle in dust {
             let a = particle.origin.x * 6.7 + t * 0.62
             let b = particle.origin.z * 5.3 + t * 0.38
-            particle.mote.position = particle.origin + Point(0.074 * cos(b), 0.11 * sin(a), 0.053 * sin(b))
-            particle.mote.scale = .init(repeating: 0.8 + 0.36 * sin(a + b))
+            let position = particle.origin + Point(0.074 * cos(b), 0.11 * sin(a), 0.053 * sin(b))
+            particle.mote.transform = Transform(scale: .init(repeating: 0.8 + 0.36 * sin(a + b)),
+                                                rotation: simd_quatf(), translation: position)
         }
     }
 
@@ -196,20 +203,25 @@ final class RoomMotion {
             let t = (time + 2.3 * Float(i)).truncatingRemainder(dividingBy: 9)
             // Pause to read, then erase both lines before the next sentence.
             let count = floor(max(0, min(29, (t - 0.6) * 6, (8.5 - t) * 14)))
-            let width = min(17, count) * 0.018
-            let tail = max(0, count - 17) * 0.018
-            func line(_ bar: Entity, _ x: Float, _ y: Float, _ length: Float) {
-                bar.isEnabled = length > 0
-                bar.position = [x + length/2, y, 0.010]
-                bar.scale = [max(0.001, length), 0.013, 0.002]
+            if characterCounts[i] != count {
+                characterCounts[i] = count
+                let width = min(17, count) * 0.018
+                let tail = max(0, count - 17) * 0.018
+                func line(_ bar: Entity, _ x: Float, _ y: Float, _ length: Float) {
+                    bar.isEnabled = length > 0
+                    bar.position = [x + length/2, y, 0.010]
+                    bar.scale = [max(0.001, length), 0.013, 0.002]
+                }
+                line(screen.first, -0.205, 0.239, width)
+                line(screen.second, -0.17, 0.197, tail)
+                screen.cursor.position = tail > 0 ? [-0.157 + tail, 0.197, 0.010] : [-0.192 + width, 0.239, 0.010]
             }
-            line(screen.first, -0.205, 0.239, width)
-            line(screen.second, -0.17, 0.197, tail)
-            screen.cursor.position = tail > 0 ? [-0.157 + tail, 0.197, 0.010] : [-0.192 + width, 0.239, 0.010]
-            screen.cursor.isEnabled = sin(t * 2 * .pi) > -0.18
+            let blink = sin(t * 2 * .pi) > -0.18
+            if screen.cursor.isEnabled != blink { screen.cursor.isEnabled = blink }
             let progress = sky.eventProgress
-            screen.badge.isEnabled = sky.event == .monitor && progress > 0 && progress < 1
-            if screen.badge.isEnabled {
+            let visible = sky.event == .monitor && progress > 0 && progress < 1
+            if screen.badge.isEnabled != visible { screen.badge.isEnabled = visible }
+            if visible {
                 screen.badge.position = [0.32, 0.255 + progress * 0.14, 0.014]
                 screen.badge.scale = .init(repeating: min(1, sin(progress * .pi) * 4))
             }
