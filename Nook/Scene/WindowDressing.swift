@@ -154,31 +154,53 @@ struct WindowWeave {
         if lights { garland(mode: mode, time: time, brightness: brightness) }
     }
 
-    private mutating func panel(side: Float, pull: Float, warm: Float, sky: Atmosphere, time: Float) {
-        // Gather at the tie, flare toward the hem and spread each pleat
-        // across the opening as the inner edge is drawn toward the center.
+    // Each grid point is shared by up to four adjacent pleats. Its fold
+    // and hem never change, even while the curtain moves or the light shifts.
+    private struct Pleat {
+        let u, t, width, bow, y, z: Float
+    }
+
+    private static let pleats: [[Pleat]] = [-1, 1].map { (side: Float) in
         let rows: [Float] = [0, 0.045, 0.24, 0.43, 0.57, 0.61, 0.78, 0.92, 0.95, 1]
         let widths: [Float] = [0.30, 0.30, 0.25, 0.195, 0.15, 0.15, 0.21, 0.27, 0.28, 0.29]
+        var grid: [Pleat] = []
+        for (row, t) in rows.enumerated() {
+            for column in 0...20 {
+                let u = Float(column) / 20
+                let fold = u * 10 * .pi + t * 0.55 * sin(u * 7 + side)
+                let y = 0.734 - t * (1.42 + 0.018 * sin(fold) + 0.01 * sin(8 * u + side))
+                let bow = sin(11 * u) * sin(.pi * u) * sin(4 * t + side)
+                grid.append(Pleat(u: u, t: t, width: widths[row], bow: bow,
+                                  y: y, z: 0.067 + 0.008 * cos(fold)))
+            }
+        }
+        return grid
+    }
+
+    private var points = [Point](repeating: .zero, count: 210)
+
+    private mutating func panel(side: Float, pull: Float, warm: Float, sky: Atmosphere, time: Float) {
+        let grid = Self.pleats[side < 0 ? 0 : 1]
         let phase = sky.gold + 2 * sky.night
         let gust = time * 1.32 + side
         let amplitude = (0.008 + 0.035 * sky.wind) * (1 - pull)
         let light = warm * 0.40 * sky.night
-        for row in 0..<(rows.count - 1) {
+        for (i, p) in grid.enumerated() {
+            let flutter = amplitude * p.t * p.t * sin(gust + p.u * 1.7 + p.t)
+            let span = p.width * (1 - pull) + 1.225 * pull
+            let x = 1.23 - span * p.u - flutter * (0.3 + 0.7 * p.u) + 0.021 * pull * p.bow
+            points[i] = [side * x, p.y, p.z + flutter * 0.06]
+        }
+        for row in 0..<9 {
             let trim: Float = row == 7 || row == 0 ? 3 : 0
             let palette = phase + trim
             func point(_ column: Int, _ j: Int, _ shade: Float) -> Vertex {
-                let t = rows[j], u = Float(column) / 20
-                let fold = u * 10 * .pi + t * 0.55 * sin(u * 7 + side)
-                let flutter = amplitude * t * t * sin(gust + u * 1.7 + t)
-                let span = widths[j] * (1 - pull) + 1.225 * pull
-                let bow = 0.021 * pull * sin(11 * u) * sin(.pi * u) * sin(4 * t + side)
-                let x = 1.23 - span * u - flutter * (0.3 + 0.7 * u) + bow
-                let y = 0.734 - t * (1.42 + 0.018 * sin(fold) + 0.01 * sin(8 * u + side))
-                let z = 0.067 + 0.008 * cos(fold) + flutter * 0.06
+                let index = j * 21 + column
+                let t = grid[index].t
                 let spill = light * max(0, 1 - t * 2.4)
                 let sash: Float = row == 4 ? 0.34 * (1 - pull) : 0
                 let value = shade + 0.08 * t + 0.5 * spill - sash
-                return vertex([side * x, y, z], palette - spill, value)
+                return vertex(points[index], palette - spill, value)
             }
             for column in 0..<20 {
                 let shade: Float = [0.86, 0.54, 0.37, 0.72][column % 4]

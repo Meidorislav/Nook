@@ -31,9 +31,13 @@ enum CityShader {
     float4 layer(texture2d_array<float> atlas, uint i, float2 p, float3 weights, float blur = 0.0) {
         constexpr sampler s(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
         float2 uv = p / float2(1200, 360);
-        return atlas.sample(s, uv, i, level(blur)) * weights.x
-             + atlas.sample(s, uv, i+1, level(blur)) * weights.y
-             + atlas.sample(s, uv, i+2, level(blur)) * weights.z;
+        // A uniform branch skips the unused day, sunset or night slices.
+        // Keep the original mip bias, UVs and blend order at transitions.
+        float4 color = 0;
+        if (weights.x != 0) color += atlas.sample(s, uv, i, level(blur)) * weights.x;
+        if (weights.y != 0) color += atlas.sample(s, uv, i+1, level(blur)) * weights.y;
+        if (weights.z != 0) color += atlas.sample(s, uv, i+2, level(blur)) * weights.z;
+        return color;
     }
 
     float3 over(float3 back, float4 front) {
@@ -51,24 +55,27 @@ enum CityShader {
         c = mix(c, low, saturate((h - 0.36)*1.8));
 
         // Stars and a small crescent on the side opposite the tower.
-        float2 cell = floor(p / 21.0);
-        float seed = random(cell);
-        float2 star = fract(p / 21.0) - 0.15 - fract(seed*float2(23.7,85.3))*0.7;
-        c += w.z * step(0.6,seed) * disc(star * 21, 0.7) * (0.56 + 0.28*sin(seed*121+t*0.9));
-        float2 moon = p - float2(337, 105 - 28*s.solar.y);
-        c += w.z * (0.22*exp(-dot(moon,moon)*0.0007) +
-                     disc(moon,19) * (1.0 - disc(moon - float2(7,-5),18))) * float3(0.69,0.86,1);
+        if (w.z > 0) {
+            float2 cell = floor(p / 21.0);
+            float seed = random(cell);
+            float2 star = fract(p / 21.0) - 0.15 - fract(seed*float2(23.7,85.3))*0.7;
+            c += w.z * step(0.6,seed) * disc(star * 21, 0.7) * (0.56 + 0.28*sin(seed*121+t*0.9));
+            float2 moon = p - float2(337, 105 - 28*s.solar.y);
+            c += w.z * (0.22*exp(-dot(moon,moon)*0.0007) +
+                         disc(moon,19) * (1.0 - disc(moon - float2(7,-5),18))) * float3(0.69,0.86,1);
+        }
         // The gold anchor is a warmer orange at dusk and pink at dawn.
         c += s.solar.x * float3(0.06,0.12,0.15);
-        float sunX = 791 + s.solar.z*168 - (1.0-s.light.w)*w.y*42;
-        float2 sun = p - float2(sunX,197 - w.x*(60 + 56*s.solar.x) + w.z*33);
-        float d = dot(sun,sun);
-        float3 halo = w.y*float3(1,0.49,0.035) + w.x*float3(0.43,0.32,0.14);
-        c += (0.68*exp(-d*0.00008) + 0.58*exp(-d*0.00042)) * halo;
-        float3 core = mix(float3(1,1,0.32),float3(1,1,0.87),w.x);
-        c = mix(c, core, (1.0-w.z) * disc(sun,28 - 10*w.x,2.1));
-        c += (1.0-s.light.w) * w.y * float3(0.02,-0.06,0.22);
-
+        if (w.z < 1) {
+            float sunX = 791 + s.solar.z*168 - (1.0-s.light.w)*w.y*42;
+            float2 sun = p - float2(sunX,197 - w.x*(60 + 56*s.solar.x) + w.z*33);
+            float d = dot(sun,sun);
+            float3 halo = w.y*float3(1,0.49,0.035) + w.x*float3(0.43,0.32,0.14);
+            c += (0.68*exp(-d*0.00008) + 0.58*exp(-d*0.00042)) * halo;
+            float3 core = mix(float3(1,1,0.32),float3(1,1,0.87),w.x);
+            c = mix(c, core, (1.0-w.z) * disc(sun,28 - 10*w.x,2.1));
+            c += (1.0-s.light.w) * w.y * float3(0.02,-0.06,0.22);
+        }
         // Independent, slowly drifting banks of angular cumulus.
         float cover = s.weather.w;
         for (int band = 0; band < 2; ++band) {

@@ -45,6 +45,13 @@ final class FinishPass {
         return queue.device.makeTexture(descriptor: descriptor)
     }
 
+    // The queue retains textures until in-flight commands finish. Keep the
+    // compiled pipelines and event timeline ready for the next presentation.
+    func releaseTargets() {
+        target = nil
+        glow = nil
+    }
+
     func draw(_ renderer: RealityRenderer, deltaTime: TimeInterval, drawable: CAMetalDrawable,
               preset: LightingPreset, sky: Atmosphere? = nil) throws -> Bool {
         let destination = drawable.texture

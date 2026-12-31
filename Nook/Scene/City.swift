@@ -19,6 +19,8 @@ final class City {
         return images
     }
 
+    var isAnimated: Bool { animated != nil }
+
     let preset: LightingPreset
     private var layers: [(model: ModelEntity, rate: Float)] = []
     private var rain: ModelEntity?
@@ -89,6 +91,9 @@ final class City {
                 rain?.removeFromParent()
                 root.addChild(surface.model)
                 animated = surface
+                // Other windows retain their materials independently. Once a
+                // live pane is ready the full-size fallback atlas can go.
+                Self.textures[preset] = nil
                 layers.removeAll()
                 rain = nil
                 return

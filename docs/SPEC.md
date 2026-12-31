@@ -58,7 +58,7 @@ Offer launch at login and independently switchable local responses to the active
 
 ## Performance targets
 
-Measure on Apple silicon with Instruments in Release. These are goals pending a running build.
+Measure on Apple silicon with Instruments in Release. See [measurements and remaining gaps](PERFORMANCE.md).
 
 | Scenario | Target |
 | --- | --- |

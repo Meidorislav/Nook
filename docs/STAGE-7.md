@@ -8,17 +8,17 @@ The captures use the starter layout at 08:00, clear skies, the classic camera an
 
 | Classic | Coastal | Sakura |
 | --- | --- | --- |
-| ![Classic finish](screenshots/stage-7-classic.png) | ![Coastal finish](screenshots/stage-7-coastal.png) | ![Sakura finish](screenshots/stage-7-sakura.png) |
+| ![Classic finish](screenshots/classic.png) | ![Coastal finish](screenshots/coastal.png) | ![Sakura finish](screenshots/sakura.png) |
 
-![Detail of the Coastal desk, chair and window](screenshots/stage-7-detail.png)
+![Detail of the Coastal desk, chair and window](screenshots/detail.png)
 
 Changing a theme updates wall color, wood, textiles, poster and reflected light. The PC lights have a separate color control. All themes use the same editable objects and window openings. The detail above is a 520 × 380 pixel crop from the Coastal panel.
 
-![Appearance settings](screenshots/stage-7-appearance.png)
+![Appearance settings](screenshots/appearance.png)
 
 ## Listening
 
-![Sound settings](screenshots/stage-7-sound.png)
+![Sound settings](screenshots/sound.png)
 
 Room sound starts off. A play button auditions one effect briefly even when the room is closed or muted. The master level and the track fader still apply. Leaving Sound or closing Settings ends the preview.
 
@@ -30,7 +30,7 @@ The nine original effects were generated with OpenAI Sound, then edited, filtere
 
 ## System responses
 
-![Integration settings](screenshots/stage-7-integrations.png)
+![Integration settings](screenshots/integrations.png)
 
 Each switch starts off. The scene keeps only the current derived readings in memory. Hiding or fully covering the room stops sampling and clears the readings. Click a lamp, screen or turntable to override that item until **Resume automatic control** or a room change.
 

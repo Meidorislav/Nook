@@ -14,9 +14,9 @@ final class CitySurface {
         ready = await Task.detached(priority: .userInitiated) { try Pipeline() }.result
     }
 
-    // Metal textures lack Sendable conformance. The atlas is immutable
-    // after the worker finishes uploading the nine slices.
-    struct Pipeline: @unchecked Sendable {
+    // Initialization runs on the preparation task. After publication only
+    // the main actor can change residency, with all GPU work on one queue.
+    final class Pipeline: @unchecked Sendable {
         let queue: MTLCommandQueue
         let function: MTLComputePipelineState
         let atlas: MTLTexture
@@ -39,7 +39,11 @@ final class CitySurface {
             descriptor.storageMode = .shared
             guard let texture = device.makeTexture(descriptor: descriptor) else { throw CocoaError(.featureUnsupported) }
             atlas = texture
-            let region = MTLRegionMake2D(0, 0, descriptor.width, descriptor.height)
+            try upload()
+        }
+
+        private func upload() throws {
+            let region = MTLRegionMake2D(0, 0, atlas.width, atlas.height)
             let presets: [LightingPreset] = [.morning, .sunset, .rainyNight]
             for (i, layer) in Panorama.Layer.city.enumerated() {
                 for (j, preset) in presets.enumerated() {
@@ -47,7 +51,7 @@ final class CitySurface {
                     guard let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else {
                         throw CocoaError(.coderInvalidValue)
                     }
-                    texture.replace(region: region, mipmapLevel: 0, slice: 3*i+j, withBytes: bytes,
+                    atlas.replace(region: region, mipmapLevel: 0, slice: 3*i+j, withBytes: bytes,
                                     bytesPerRow: image.bytesPerRow, bytesPerImage: image.height * image.bytesPerRow)
                 }
             }
@@ -58,6 +62,39 @@ final class CitySurface {
             blit.generateMipmaps(for: atlas)
             blit.endEncoding()
             commands.commit()
+        }
+
+        @MainActor private var pendingRelease: UUID?
+        @MainActor private var volatile = false
+
+        // Wait for earlier reads before allowing macOS to reclaim the atlas.
+        // A quick reopen cancels the request even if the driver is still busy.
+        @MainActor func allowEviction() {
+            guard !volatile, let fence = queue.makeCommandBuffer() else { return }
+            let token = UUID()
+            pendingRelease = token
+            fence.addCompletedHandler { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.pendingRelease == token else { return }
+                    self.pendingRelease = nil
+                    self.atlas.setPurgeableState(.volatile)
+                    self.volatile = true
+                }
+            }
+            fence.commit()
+        }
+
+        @MainActor func ensureResident() throws {
+            pendingRelease = nil
+            guard volatile else { return }
+            if atlas.setPurgeableState(.nonVolatile) == .empty {
+                do { try upload() }
+                catch {
+                    atlas.setPurgeableState(.empty)
+                    throw error
+                }
+            }
+            volatile = false
         }
     }
 
@@ -116,6 +153,7 @@ final class CitySurface {
     func draw(_ sky: Atmosphere, time: TimeInterval, view: SIMD2<Float>) -> Bool {
         var params = Uniforms(sky, time: time, view: view)
         guard previous != params else { return true }
+        do { try pipeline.ensureResident() } catch { return false }
         guard let commands = pipeline.queue.makeCommandBuffer(),
               let encoder = commands.makeComputeCommandEncoder() else { return false }
         let target = texture.replace(using: commands)

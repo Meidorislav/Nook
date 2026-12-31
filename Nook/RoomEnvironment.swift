@@ -52,6 +52,9 @@ final class RoomEnvironment: ObservableObject {
     var changed: () -> Void = {}
     private let seed = UInt64.random(in: 0...UInt64.max)
     private var seconds: TimeInterval = 0
+    private var fixedSky: (clock: SkyClock, reading: WeatherReading?, zone: TimeZone,
+                           day: DateInterval, sky: Atmosphere)?
+    private(set) var motionPaused = false
 
     var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -60,13 +63,26 @@ final class RoomEnvironment: ObservableObject {
     }
 
     func sample(at now: Date) -> Atmosphere {
+        let reading = weather.reading
+        if clock.mode == .fixed, let cached = fixedSky, cached.clock == clock,
+           cached.reading == reading, cached.day.start <= now, now < cached.day.end,
+           cached.zone == (reading?.timeZone ?? .current) {
+            return cached.sky
+        }
         let zone = calendar
-        return clock.sample(at: clock.date(at: now, calendar: zone), calendar: zone, reading: weather.reading)
+        let sky = clock.sample(at: clock.date(at: now, calendar: zone), calendar: zone, reading: reading)
+        if clock.mode == .fixed, let day = zone.dateInterval(of: .day, for: now) {
+            fixedSky = (clock, reading, reading?.timeZone ?? .current, day, sky)
+        } else {
+            fixedSky = nil
+        }
+        return sky
     }
 
     func frame(delta: TimeInterval) -> (sky: Atmosphere, time: TimeInterval) {
         var sky = sample(at: Date())
-        if !clock.paused && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        motionPaused = clock.paused || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if !motionPaused {
             seconds += delta
             sky.effects(seconds: seconds, seed: seed, demo: clock.mode == .demo, lightning: clock.lightning)
         }

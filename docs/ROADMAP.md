@@ -1,6 +1,8 @@
 # Nook roadmap
 
-**Current stage — 7.** See [settings and sound checks](STAGE-7.md), [cat and interaction checks](STAGE-6.md), [environment captures](STAGE-5.md), [lighting comparisons](STAGE-4.md), [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
+**Nook 1.0.0** · [Performance measurements](PERFORMANCE.md) · [Installation and packaging](DISTRIBUTION.md)
+
+Earlier work includes [settings and sound checks](STAGE-7.md), [cat and interaction checks](STAGE-6.md), [environment captures](STAGE-5.md), [lighting comparisons](STAGE-4.md), [furniture and editor checks](STAGE-3.md), [Stage 2 verification](STAGE-2.md) and [Stage 1 profiling](STAGE-1.md).
 
 Use a focused branch and PR for each stage. Run the relevant checks, merge on GitHub with a merge commit and verify that the branch tip is part of main.
 
@@ -68,9 +70,11 @@ Use a focused branch and PR for each stage. Run the relevant checks, merge on Gi
 
 ## 8. Profiling and release
 
-Profile a Release build with Instruments and compare against the [performance targets](SPEC.md). Record the hardware, display scale, scene, weather, frame time distribution, CPU, GPU, footprint and warm reopen times. Include an extended hidden run and a busy rainy layout.
-
-**Check** — run regression tests, verify installation on a clean account, review attribution and signing requirements, prepare the icon, app bundle, disk image and documentation. Record the actual signing and notarization status.
+- [x] Measure frame intervals, CPU, GPU time, footprint and reopen latency at full resolution, including a busy rainy layout and 90 seconds hidden. See the [performance report](PERFORMANCE.md).
+- [x] Test hidden and paused rendering, wake, changes to a static scene, atlas reclamation and recovery. Compare the room with the previous build and the concepts.
+- [x] Prepare the app icon, universal app, DMG, ZIP, checksums and installation guide. Review assets, weather credits and ad hoc signing.
+- [ ] Meet the 250 MB target while visible and consistently reopen within 200 ms after extended idle.
+- [ ] Verify on Intel and a separate macOS account. Developer ID signing, notarization and a quarantined download test remain open.
 
 ## Evidence for visual changes
 

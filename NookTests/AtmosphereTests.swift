@@ -121,6 +121,22 @@ struct AtmosphereTests {
 
 @MainActor
 struct EnvironmentLifecycleTests {
+    @Test func fixedLightInvalidatesOnPresetWeatherAndModeChanges() {
+        let room = RoomEnvironment()
+        let now = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        room.clock.select(.morning)
+        let morning = room.sample(at: now)
+        #expect(room.sample(at: now.addingTimeInterval(10)) == morning)
+        room.clock.select(.rainyNight)
+        #expect(room.sample(at: now).night == 1)
+        room.clock.override = .snow
+        #expect(room.sample(at: now).weather == .snow)
+        room.clock.windy = true
+        #expect(room.sample(at: now).wind == 1)
+        room.clock = SkyClock()
+        #expect(room.sample(at: now) == room.clock.sample(at: now, calendar: room.calendar, reading: room.weather.reading))
+    }
+
     @Test func pauseStopsMotionWithoutEditingTheClock() {
         let room = RoomEnvironment()
         room.clock = SkyClock(mode: .fixed, minute: 480, override: .snow, paused: true)

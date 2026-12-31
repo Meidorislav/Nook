@@ -1,6 +1,6 @@
 # Nook architecture
 
-Stage 7 connects independently editable rooms to optional sound, system signals and user preferences. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
+Nook connects independently editable rooms to optional sound, system signals and user preferences. Keep the saved room independent of RealityKit. A layout must survive closing the panel, rebuilding the renderer, replacing an asset and loading a newer version of the app.
 
 ## Responsibility and lifetime
 
@@ -66,11 +66,12 @@ Treat a window as a wall opening plus a reusable frame, glass, optional attachme
 
 ## Presenting a frame
 
-A borderless NSPanel hosts the SwiftUI overlay and an MTKView. The first rendering experiment uses RealityKit's RealityRenderer with an orthographic camera. This gives the application a place to stop frame submissions and to add Metal color effects. [Rendering notes](RENDERING.md) cover depth limitations, picking and the fallback experiment.
+A borderless NSPanel hosts the SwiftUI overlay and an MTKView. Nook uses RealityKit's RealityRenderer with an orthographic camera. This gives the application a place to stop frame submissions and to add Metal color effects. [Rendering notes](RENDERING.md) cover depth limitations, picking and the fallback experiment.
 
 - **Show.** Resolve screen and drawable size, restore the committed room, sample the wall clock and available observations, reconcile elapsed time, reset the monotonic frame clock and present. Refresh stale data asynchronously.
 - **Visible.** Evaluate time and weather, then apply enabled system responses and explicit user overrides. Advance the pet and animations with bounded frame deltas. Update only changed entities. Present at the selected cadence. While editing, reserve scene input for placement and pause autonomous pet movement.
-- **Hide, occlusion or sleep.** Pause the view, stop manual draws, animation, audio and polling. Cancel redundant requests. Drain in-flight work. Retain reusable resources within the memory target. Reopening derives current state directly without replaying missed frames or random events.
+- **Paused motion.** For a fixed sky, stop the display link once the city and lightmaps settle. Invalidate on control, weather, accessibility, pointer or camera changes. Live solar light and enabled storm sound get a one-second refresh while motion is paused. Accelerated time keeps its normal cadence.
+- **Hide, occlusion or sleep.** Pause the view, stop manual draws, animation, audio and polling. Cancel redundant requests. Drain in-flight work. Release drawables and glow targets. After queued city reads complete, mark the shared atlas volatile. A quick reopen cancels the pending release. Regenerate discarded slices and mipmaps before sampling on the same queue. Reopening derives current state directly without replaying missed frames or random events.
 
 `RoomEnvironment` owns the room clock and `WeatherService`. `SkyClock` uses civil time or maps elapsed seconds into the selected local day, including 23- and 25-hour days. `Atmosphere` evaluates light, weather and rare events without a renderer. The display link advances a separate visible-time counter for ambient animation. Visibility changes also cancel pending lookups, refresh timers and background light bakes. A new layout replaces all motion bindings together.
 
